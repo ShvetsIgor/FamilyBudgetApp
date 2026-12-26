@@ -11,7 +11,7 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/
 import { doc, setDoc, Timestamp } from 'firebase/firestore';
 import {
   E2E_PROJECT_ID, AUTH_EMULATOR, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT,
-  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI,
+  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY,
 } from './constants';
 
 async function createAuthUser(email: string, password: string): Promise<string> {
@@ -37,6 +37,7 @@ export interface SeededUsers {
   frankUid: string;
   graceUid: string;
   heidiUid: string;
+  ivyUid: string;
 }
 
 function profile(uid: string, name: string, email: string, extra: Record<string, unknown> = {}) {
@@ -58,6 +59,7 @@ export async function seedEmulators(): Promise<SeededUsers> {
   const frankUid = await createAuthUser(FRANK.email, PASSWORD);
   const graceUid = await createAuthUser(GRACE.email, PASSWORD);
   const heidiUid = await createAuthUser(HEIDI.email, PASSWORD);
+  const ivyUid = await createAuthUser(IVY.email, PASSWORD);
 
   const testEnv: RulesTestEnvironment = await initializeTestEnvironment({
     projectId: E2E_PROJECT_ID,
@@ -138,6 +140,27 @@ export async function seedEmulators(): Promise<SeededUsers> {
       });
     }
 
+    // Ivy: eight bills due today, a goal and today's purchase
+    await setDoc(doc(db, 'users', ivyUid), profile(ivyUid, IVY.name, IVY.email));
+    await setDoc(doc(db, 'categories', ivyUid, 'expense', 'ivy-cat'), {
+      userId: ivyUid, name: 'Ivy things', icon: 'box', color: '#8AA9D6', type: 'expense', order: 0, isPrivate: false,
+    });
+    await setDoc(doc(db, 'expenses', ivyUid, 'items', 'ivy-exp'), {
+      userId: ivyUid, amount: 33, currency: 'ILS', categoryId: 'ivy-cat', comment: 'Ivy lunch',
+      date: Timestamp.now(), paymentMethod: 'card', tags: [], privacy: 'regular', splits: [],
+      isRecurring: false, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+    });
+    await setDoc(doc(db, 'savingsGoals', ivyUid, 'goals', 'ivy-goal'), {
+      userId: ivyUid, name: 'Bike', icon: 'star', color: '#6366F1', targetAmount: 1000, currentAmount: 100,
+      currency: 'ILS', contributions: {}, isPrivate: false, createdAt: Timestamp.now(),
+    });
+    for (let i = 1; i <= 8; i += 1) {
+      await setDoc(doc(db, 'recurringPayments', ivyUid, 'items', `ivy-bill-${i}`), {
+        userId: ivyUid, name: `Bill ${i}`, amount: 100, currency: 'ILS', categoryId: 'ivy-cat', frequency: 'monthly',
+        startDate: Timestamp.now(), nextDueDate: Timestamp.now(), type: 'subscription', reminderDays: 3, isActive: true,
+      });
+    }
+
     // Frank: one purchase yesterday, which on the 1st is in the previous month
     await setDoc(doc(db, 'users', frankUid), profile(frankUid, FRANK.name, FRANK.email));
     await setDoc(doc(db, 'categories', frankUid, 'expense', 'cat-food'), {
@@ -210,5 +233,5 @@ export async function seedEmulators(): Promise<SeededUsers> {
   });
 
   await testEnv.cleanup();
-  return { aliceUid, bobUid, carolUid, daveUid, erinUid, frankUid, graceUid, heidiUid };
+  return { aliceUid, bobUid, carolUid, daveUid, erinUid, frankUid, graceUid, heidiUid, ivyUid };
 }

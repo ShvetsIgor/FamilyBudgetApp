@@ -1,6 +1,6 @@
 import {
   collection, doc, addDoc, updateDoc, deleteDoc, deleteField,
-  getDocs, getDoc, query, where, orderBy, serverTimestamp, Timestamp,
+  getDocs, getDocsFromServer, getDoc, query, where, orderBy, serverTimestamp, Timestamp,
   runTransaction,
 } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
@@ -94,8 +94,10 @@ function toGoal(id: string, data: Record<string, unknown>): SavingsGoal {
   };
 }
 
-export async function fetchGoals(userId: string): Promise<SavingsGoal[]> {
-  const snap = await getDocs(query(col(userId), orderBy('createdAt', 'desc')));
+/** `fromServer` rejects offline instead of answering from a cache that may be empty. */
+export async function fetchGoals(userId: string, options?: { fromServer?: boolean }): Promise<SavingsGoal[]> {
+  const ordered = query(col(userId), orderBy('createdAt', 'desc'));
+  const snap = await (options?.fromServer ? getDocsFromServer(ordered) : getDocs(ordered));
   return snap.docs.map((d) => toGoal(d.id, d.data()));
 }
 

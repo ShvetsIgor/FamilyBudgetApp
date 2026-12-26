@@ -50,7 +50,12 @@
     "more": "More",
     "mobileNavigation": "Primary navigation",
     "reports": "Reports",
-    "backToSettings": "Back to settings"
+    "backToSettings": "Back to settings",
+    "budgetHint": "for the month",
+    "savingsHint": "save for a goal",
+    "savingsCount": "goals: {n}",
+    "recurringHint": "bills, subscriptions",
+    "recurringCount": "active: {n}"
   },
   "sidebar": {
     "budget": "Budget",
@@ -381,7 +386,8 @@
     "perMonthEquivalent": "Per month",
     "historyTitle": "Payment history",
     "historyEmpty": "No payments booked yet",
-    "historyTotal": "Total paid"
+    "historyTotal": "Total paid",
+    "toPay": "to pay: {n}"
   },
   "savings": {
     "expenseLabel": "Savings",

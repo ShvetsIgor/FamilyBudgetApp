@@ -469,7 +469,7 @@ export default function ExpensesPage() {
         )}
 
         {/* Upcoming recurring (mobile only) */}
-        {isCurrentMonth && <div className="lg:hidden"><UpcomingBills /></div>}
+        {isCurrentMonth && <div className="lg:hidden"><UpcomingBills collapsible /></div>}
 
         {/* Expense groups */}
         {!isFamilyView && !loading && (

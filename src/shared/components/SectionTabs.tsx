@@ -4,20 +4,13 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useT } from '@/shared/hooks/useT';
 import { cn } from '@/shared/utils/cn';
+import { PlanTabs } from './PlanTabs';
 
 /** Routes grouped under the bottom nav's «Plan» tab. */
 export const PLAN_ROUTES = ['/budget', '/savings', '/recurring'] as const;
 /** Routes grouped under the bottom nav's «Transactions» tab. */
 export const TRANSACTION_ROUTES = ['/expenses', '/income'] as const;
 
-const PLAN = {
-  labelKey: 'nav.plan',
-  tabs: [
-    { href: '/budget', labelKey: 'nav.budget' },
-    { href: '/savings', labelKey: 'nav.savings' },
-    { href: '/recurring', labelKey: 'nav.recurring' },
-  ],
-};
 const TRANSACTIONS = {
   labelKey: 'nav.transactions',
   tabs: [
@@ -32,7 +25,6 @@ export function inRoutes(pathname: string, routes: readonly string[]): boolean {
 }
 
 function groupFor(pathname: string) {
-  if (inRoutes(pathname, PLAN_ROUTES)) return PLAN;
   // The lists only: a single entry or its form is not a place to switch lists
   if ((TRANSACTION_ROUTES as readonly string[]).includes(pathname)) return TRANSACTIONS;
   return null;
@@ -46,6 +38,7 @@ export function SectionTabs() {
   const pathname = usePathname();
   const t = useT();
   const group = groupFor(pathname);
+  if (inRoutes(pathname, PLAN_ROUTES)) return <PlanTabs />;
   if (!group) return null;
 
   return (

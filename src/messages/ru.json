@@ -51,7 +51,12 @@
     "more": "Ещё",
     "mobileNavigation": "Основная навигация",
     "reports": "Отчёты",
-    "backToSettings": "Назад в настройки"
+    "backToSettings": "Назад в настройки",
+    "budgetHint": "на месяц",
+    "savingsHint": "копить на цель",
+    "savingsCount": "целей: {n}",
+    "recurringHint": "счета, подписки",
+    "recurringCount": "активных: {n}"
   },
   "sidebar": {
     "budget": "Бюджет",
@@ -384,7 +389,8 @@
     "perMonthEquivalent": "В месяц",
     "historyTitle": "История платежей",
     "historyEmpty": "Пока нет проведённых платежей",
-    "historyTotal": "Всего выплачено"
+    "historyTotal": "Всего выплачено",
+    "toPay": "к оплате: {n}"
   },
   "savings": {
     "expenseLabel": "Накопления",

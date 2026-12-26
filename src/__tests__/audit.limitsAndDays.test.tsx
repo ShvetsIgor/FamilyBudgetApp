@@ -4,7 +4,7 @@
  * currencies, and day counts that change at noon or west of Greenwich.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import type { Category, SavingsGoal, SerializableExpense, SerializableRecurringPayment, UserProfile } from '@/shared/types';
 
@@ -177,6 +177,23 @@ describe('UpcomingBills', () => {
     unmount();
     inStore(<UpcomingBills maxItems={5} />);
     expect(screen.queryByText('recurring.seeAll')).toBeNull();
+  });
+
+  it('folds several payments into one line, and shows a single one as it is', () => {
+    store.dispatch(setRecurring([bill('one', dayFromNow(0)), bill('two', dayFromNow(-20), { currency: 'USD' })]));
+    const { unmount } = inStore(<UpcomingBills collapsible />);
+    const line = screen.getByRole('button', { expanded: false });
+    expect(line).toHaveTextContent('recurring.toPay');
+    expect(line.textContent).toMatch(/₪\s*40/); // never ₪ and $ in one sum
+    expect(line.textContent).toMatch(/\$\s*40/);
+    expect(screen.queryByText('one')).toBeNull();
+    fireEvent.click(line);
+    expect(screen.getByText('one')).toBeTruthy();
+    expect(screen.getAllByText('recurring.markPaid')).toHaveLength(2);
+    unmount();
+    store.dispatch(setRecurring([bill('only', dayFromNow(0))]));
+    inStore(<UpcomingBills collapsible />);
+    expect(screen.getByText('only')).toBeTruthy();
   });
 });
 

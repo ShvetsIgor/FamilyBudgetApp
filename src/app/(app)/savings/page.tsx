@@ -8,9 +8,9 @@ import { Lock, Plus, Users } from 'lucide-react';
 import { useAppSelector, useAppDispatch } from '@/store/store';
 import { setGoals, addGoalItem, updateGoalItem, removeGoalItem } from '@/features/savings/store/savingsSlice';
 import {
-  fetchGoals, addContribution, deleteGoal, updateGoalPrivacy, backfillGoalPrivacy,
-  backfillContributionsShape,
+  addContribution, deleteGoal, updateGoalPrivacy,
 } from '@/features/savings/services/savingsService';
+import { loadOwnGoals } from '@/features/savings/services/loadOwnGoals';
 import { formatAmount, blockInvalidAmountKeys } from '@/shared/utils/currency';
 import { prependExpense } from '@/features/expenses/store/expensesSlice';
 import { addCategory as addCategoryRedux } from '@/features/categories/store/categoriesSlice';
@@ -52,14 +52,7 @@ export default function SavingsPage() {
     if (!user) return;
     setLoading(true);
     try {
-      const goals = await fetchGoals(user.id);
-      dispatch(setGoals(goals));
-      // Pre-privacy goals lack the isPrivate field and would drop out of the
-      // family view (equality filters skip missing fields) — backfill once
-      backfillGoalPrivacy(user.id, goals);
-      // Legacy array-shaped contributions → map with stable ids (family
-      // contribution rules require the map shape) — owner-side, once
-      backfillContributionsShape(user.id, goals);
+      dispatch(setGoals(await loadOwnGoals(user.id)));
     } finally { setLoading(false); }
   }, [user, dispatch]);
 

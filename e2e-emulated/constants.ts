@@ -24,3 +24,5 @@ export const DAVE = { email: 'dave@e2e.test', name: 'Dave' };
 export const GRACE = { email: 'grace@e2e.test', name: 'Grace' };
 /** An expense from an earlier month with its chat card, and nothing else: fixes made from the chat. */
 export const HEIDI = { email: 'heidi@e2e.test', name: 'Heidi' };
+/** Eight bills due, one goal and one purchase: the bills must not bury the purchase. */
+export const IVY = { email: 'ivy@e2e.test', name: 'Ivy' };

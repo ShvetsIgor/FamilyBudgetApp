@@ -2,11 +2,14 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { ChevronDown } from 'lucide-react';
 import { format, parseISO, differenceInCalendarDays, endOfMonth } from 'date-fns';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 import { useAppSelector } from '@/store/store';
 import { CategoryIcon } from '@/features/categories/components/CategoryIcon';
 import { formatAmount } from '@/shared/utils/currency';
+import { groupByCurrency } from '@/shared/utils/currencyTotals';
+import { cn } from '@/shared/utils/cn';
 import { useT } from '@/shared/hooks/useT';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { recurringTypeIcon } from '@/shared/config/domainIcons';
@@ -47,15 +50,18 @@ interface Props {
   maxItems?: number;
   compact?: boolean;
   embedded?: boolean;
+  /** Several payments become one line that opens on tap, so a list below stays in reach. */
+  collapsible?: boolean;
 }
 
-export function UpcomingBills({ maxItems, compact = false, embedded = false }: Props) {
+export function UpcomingBills({ maxItems, compact = false, embedded = false, collapsible = false }: Props) {
   const currency = useAppSelector((s) => s.ui.currency);
   const categories = useAppSelector((s) => s.categories.expense);
   const { list } = useAppSelector((s) => s.recurring);
   const t = useT();
   const dfLocale = useDateFnsLocale();
   const [payingId, setPayingId] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const { markPaid } = useRecurringActions();
 
   const monthEnd = endOfMonth(new Date());
@@ -64,7 +70,8 @@ export function UpcomingBills({ maxItems, compact = false, embedded = false }: P
       if (!r.isActive) return false;
       const due = parseISO(r.nextDueDate);
       const days = differenceInCalendarDays(due, new Date());
-      return days >= -7 && due <= monthEnd;
+      // The folded line counts everything owed, like the Plan tile; the open list drops bills a week late
+      return (collapsible || days >= -7) && due <= monthEnd;
     })
     .sort((a, b) => parseISO(a.nextDueDate).getTime() - parseISO(b.nextDueDate).getTime());
   const upcoming = dueThisMonth.slice(0, maxItems);
@@ -130,6 +137,38 @@ export function UpcomingBills({ maxItems, compact = false, embedded = false }: P
   // embedded — renders bare rows inside an existing card (no wrapper, no header)
   if (embedded) {
     return <div className="divide-y divide-border">{rows}</div>;
+  }
+
+  if (collapsible && upcoming.length > 1) {
+    const toPay = upcoming.filter((item) => differenceInCalendarDays(parseISO(item.nextDueDate), new Date()) <= 0).length;
+    const next = upcoming[0];
+    return (
+      <section className="mx-4 mb-2 overflow-hidden rounded-2xl border border-border bg-card">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left active:opacity-70"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold leading-snug">{t('recurring.upcomingBills')} · {upcoming.length}</span>
+            <span className={cn('block truncate text-xs font-semibold', toPay > 0 ? 'text-destructive' : 'text-muted-foreground')}>
+              {toPay > 0
+                ? t('recurring.toPay', { n: toPay })
+                : `${next.name} · ${format(parseISO(next.nextDueDate), 'd MMMM', { locale: dfLocale })}`}
+            </span>
+          </span>
+          {/* One line per currency: a cut-off amount is a wrong amount */}
+          <span className="shrink-0 text-right text-sm font-bold tabular-nums">
+            {groupByCurrency(upcoming).map((total) => (
+              <span key={total.currency} className="block whitespace-nowrap">{total.total > 0 ? '-' : ''}{formatAmount(total.total, total.currency)}</span>
+            ))}
+          </span>
+          <ChevronDown className={cn('h-5 w-5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} aria-hidden />
+        </button>
+        {open && <div className="divide-y divide-border border-t border-border">{rows}</div>}
+      </section>
+    );
   }
 
   // compact — standalone card with header

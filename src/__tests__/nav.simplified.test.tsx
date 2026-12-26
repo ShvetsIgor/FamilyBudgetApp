@@ -1,8 +1,8 @@
 /** Step 1 of the simplification: one way to each place, and a wipe that cannot be tapped by mistake. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import type { SerializableExpense, UserProfile } from '@/shared/types';
+import type { SavingsGoal, SerializableExpense, SerializableRecurringPayment, UserProfile } from '@/shared/types';
 
 const nav = vi.hoisted(() => ({ pathname: '/home', push: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname, useRouter: () => ({ push: nav.push }) }));
@@ -11,8 +11,11 @@ vi.mock('@/features/debug/services/resetUserDataService', () => ({ resetUserData
 const clearAll = vi.hoisted(() => vi.fn());
 vi.mock('@/features/chat/services/messagesService', () => ({ clearAllMessages: clearAll }));
 
+vi.mock('@/features/savings/services/loadOwnGoals', () => ({ loadOwnGoals: async () => [{ id: 'g1' } as SavingsGoal] }));
+
 import { store } from '@/store/store';
 import { setUser } from '@/features/auth/store/authSlice';
+import { setRecurring } from '@/features/recurring/store/recurringSlice';
 import { setExpenses } from '@/features/expenses/store/expensesSlice';
 import { SectionTabs } from '@/shared/components/SectionTabs';
 import { MobileBottomNav } from '@/shared/components/MobileBottomNav';
@@ -42,6 +45,21 @@ describe('SectionTabs', () => {
   it('keeps the plan group, including a detail screen', () => {
     at('/recurring/r1', <SectionTabs />);
     expect(screen.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/recurring');
+  });
+  it('says what each plan screen is for, then what it holds', async () => {
+    const link = (name: RegExp) => screen.getByRole('link', { name });
+    const user = store.getState().auth.user;
+    store.dispatch(setUser(null)); // a fresh session: nothing loaded yet
+    store.dispatch(setUser(user));
+    at('/budget', <SectionTabs />);
+    expect(link(/Savings/)).toHaveTextContent('save for a goal');
+    expect(link(/Recurring/)).toHaveTextContent('bills, subscriptions');
+    await waitFor(() => expect(link(/Savings/)).toHaveTextContent('goals: 1')); // loaded without opening Savings
+    const bill = (id: string, nextDueDate: string, isActive = true) => ({ id, nextDueDate, isActive }) as SerializableRecurringPayment;
+    act(() => { store.dispatch(setRecurring([bill('later', '2999-01-01'), bill('paused', '2000-01-01', false)])); });
+    expect(link(/Recurring/)).toHaveTextContent('active: 1');
+    act(() => { store.dispatch(setRecurring([bill('later', '2999-01-01'), bill('late', '2000-01-01')])); });
+    expect(link(/Recurring/)).toHaveTextContent('to pay: 1');
   });
 });
 

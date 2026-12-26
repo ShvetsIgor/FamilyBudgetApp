@@ -1,6 +1,6 @@
 import type { SuggestionMemoryState } from '@/features/expenses/store/suggestionMemorySlice';
 import { computeDailyBudget } from '@/features/budget/utils/dailyBudget';
-import type { Category, CategoryFolder, Currency, SerializableExpense } from '@/shared/types';
+import type { Category, CategoryFolder, Currency, SerializableExpense, WeekStart } from '@/shared/types';
 import { toLocalDateKey, toLocalMonthKey } from '@/shared/utils/dateKey';
 import { splitOwnCurrency } from '@/shared/utils/currencyTotals';
 import type { RootState } from '@/store/store';
@@ -86,6 +86,7 @@ export interface DigestContext extends BotContext {
   budgetLimits: Record<string, number>;
   dailyBudget: number;
   todayFree: number;
+  weekStart: WeekStart;
   firstGoalName?: string;
 }
 
@@ -111,6 +112,7 @@ export function collectDigestContext(state: RootState, now: Date = new Date()): 
     // Monthly and auto allowances are worked out from the month's spend, today's
     // included; only a fixed daily limit still has today's spend to come off.
     todayFree: state.ui.budgetMode === 'daily' ? Math.max(0, dailyBudget - ctx.todaySpent) : dailyBudget,
+    weekStart: state.ui.weekStart,
     firstGoalName: state.savings.list.find((goal) => !goal.name?.toLowerCase().includes('savings'))?.name,
   };
 }

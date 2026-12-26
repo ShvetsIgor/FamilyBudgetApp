@@ -22,12 +22,12 @@ import { setCategories } from '@/features/categories/store/categoriesSlice';
 import { setExpenses } from '@/features/expenses/store/expensesSlice';
 import { setIncome } from '@/features/income/store/incomeSlice';
 import { setBudgets } from '@/features/budget/store/budgetSlice';
-import { setBudgetMode, setBudgetMonthlyLimit, setBudgetDailyLimit } from '@/features/ui/store/uiSlice';
+import { setBudgetMode, setBudgetMonthlyLimit, setBudgetDailyLimit, setWeekStart } from '@/features/ui/store/uiSlice';
 import { hydrateNotifications } from '@/features/notifications/store/notificationsSlice';
 import { collectDigestContext, type DigestContext } from '@/features/chat/bot/context';
 import { digestMonths, sendDueDigests } from '@/features/chat/bot/digest';
 import { buildMorningCard } from '@/features/chat/bot/morning';
-import { buildWeeklyCard } from '@/features/chat/bot/weekly';
+import { buildWeeklyCard, markWeeklySummarySent, shouldSendWeeklySummary } from '@/features/chat/bot/weekly';
 import { handleSlashCommand } from '@/features/chat/bot/slash';
 import type { EnvelopesCardData } from '@/features/chat/components/BotCard/EnvelopesCard';
 
@@ -50,18 +50,55 @@ function ctxWith(expenses: SerializableExpense[], limits: Record<string, number>
     categoriesById: new Map(categories.map((c) => [c.id, c])),
     foldersById: new Map(), topCategoryIds: [], incomeCategoriesById: new Map(), topIncomeCategoryIds: [],
     todaySpent: 0, suggestionMemory: {} as DigestContext['suggestionMemory'],
-    allExpenses: expenses, budgetLimits: limits, dailyBudget: 0, todayFree: 0,
+    allExpenses: expenses, budgetLimits: limits, dailyBudget: 0, todayFree: 0, weekStart: 'monday',
   };
 }
 
 describe('digestMonths', () => {
   it('stays in the month when yesterday and the whole week are in it', () => {
-    expect(digestMonths(new Date(2026, 10, 18, 12))).toEqual(['2026-11']);
+    expect(digestMonths(new Date(2026, 10, 18, 12), 'monday')).toEqual(['2026-11']);
   });
 
   it('reaches back when the week started last month, or yesterday was in it', () => {
-    expect(digestMonths(NOV_1)).toEqual(['2026-11', '2026-10']);
-    expect(digestMonths(new Date(2026, 8, 3, 12))).toEqual(['2026-09', '2026-08']);
+    expect(digestMonths(NOV_1, 'monday')).toEqual(['2026-11', '2026-10']);
+    expect(digestMonths(new Date(2026, 8, 3, 12), 'monday')).toEqual(['2026-09', '2026-08']);
+  });
+});
+
+describe('a week that starts on Sunday', () => {
+  const sunday = (expenses: SerializableExpense[]) => ({ ...ctxWith(expenses), weekStart: 'sunday' as const });
+  const list = [
+    expense('sat', 100, new Date(2026, 9, 31, 12).toISOString()),
+    expense('sun', 50, new Date(2026, 10, 1, 12).toISOString()),
+    expense('nextSat', 7, new Date(2026, 10, 7, 12).toISOString()),
+  ];
+
+  it('counts Sunday to Saturday and keeps one number all week', () => {
+    const first = buildWeeklyCard(sunday(list), NOV_1);
+    const last = buildWeeklyCard(sunday(list), new Date(2026, 10, 7, 19));
+    expect([first.totalSpent, last.totalSpent]).toEqual([57, 57]);
+    expect(first.weekRange).toBe('1–7 November');
+    expect([first.weekNum, last.weekNum]).toEqual([45, 45]);
+    expect(buildWeeklyCard(ctxWith(list), NOV_1).weekNum).toBe(44);
+  });
+
+  it('reaches back only as far as its own Sunday', () => {
+    const nov2 = new Date(2026, 10, 2, 12); // Monday; its week began on 1 November
+    expect(digestMonths(nov2, 'sunday')).toEqual(['2026-11']);
+    expect(digestMonths(new Date(2026, 9, 2, 12), 'sunday')).toEqual(['2026-10', '2026-09']);
+  });
+
+  it('is due on Saturday evening, once', () => {
+    localStorage.clear();
+    const saturday = new Date(2026, 10, 7, 19);
+    expect(shouldSendWeeklySummary(NOV_1, 'sunday')).toBe(false);
+    expect(shouldSendWeeklySummary(new Date(2026, 10, 7, 17), 'sunday')).toBe(false);
+    expect(shouldSendWeeklySummary(saturday, 'sunday')).toBe(true);
+    markWeeklySummarySent(saturday, 'sunday');
+    expect(shouldSendWeeklySummary(saturday, 'sunday')).toBe(false);
+    expect(shouldSendWeeklySummary(new Date(2026, 10, 14, 19), 'sunday')).toBe(true);
+    expect(shouldSendWeeklySummary(saturday, 'monday')).toBe(false);
+    expect(shouldSendWeeklySummary(NOV_1, 'monday')).toBe(true);
   });
 });
 
@@ -132,6 +169,14 @@ describe('sendDueDigests', () => {
     const byKind = Object.fromEntries(notifications().map((n) => [n.kind, n.data as Record<string, number>]));
     expect(byKind.morning.yesterdayAmount).toBe(120);
     expect(byKind.weekly.totalSpent).toBe(120);
+  });
+
+  it('follows the week start chosen in Settings', async () => {
+    fetchMonthExpenses.mockResolvedValue([]);
+    store.dispatch(setWeekStart('sunday'));
+    await sendDueDigests('u1', NOV_1); // Sunday: the first day of this week
+    expect(notifications().map((n) => n.kind)).toEqual(['morning']);
+    store.dispatch(setWeekStart('monday'));
   });
 
   it('sends nothing and marks nothing when the read fails, so the next launch can', async () => {

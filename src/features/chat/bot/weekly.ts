@@ -7,28 +7,35 @@ import { spentByCategory } from '@/features/budget/utils/envelopes';
 import type { DigestContext } from './context';
 import { makeT } from '@/shared/utils/makeT';
 import type { WeeklyCardData, WeeklyEnvelope } from '@/features/chat/components/BotCard/WeeklyCard';
+import type { WeekStart } from '@/shared/types';
 import { toLocalDateKey } from '@/shared/utils/dateKey';
 
 const STORAGE_KEY = 'chat_lastWeeklyAt';
 
-function thisWeekKey(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-W${String(getISOWeek(now)).padStart(2, '0')}`;
+/** The account's week: Monday to Sunday, or Sunday to Saturday. */
+export function weekBounds(now: Date, weekStart: WeekStart): { start: Date; end: Date } {
+  const weekStartsOn = weekStart === 'sunday' ? 0 : 1;
+  return { start: startOfWeek(now, { weekStartsOn }), end: endOfWeek(now, { weekStartsOn }) };
 }
 
-export function shouldSendWeeklySummary(): boolean {
-  const now = new Date();
-  if (now.getDay() !== 0 || now.getHours() < 18) return false;
+function weekKey(now: Date, weekStart: WeekStart): string {
+  return toLocalDateKey(weekBounds(now, weekStart).start);
+}
+
+/** Due on the evening of the week's last day: Sunday, or Saturday when weeks start on Sunday. */
+export function shouldSendWeeklySummary(now: Date, weekStart: WeekStart): boolean {
+  const lastDay = toLocalDateKey(weekBounds(now, weekStart).end);
+  if (toLocalDateKey(now) !== lastDay || now.getHours() < 18) return false;
   try {
-    return localStorage.getItem(STORAGE_KEY) !== thisWeekKey();
+    return localStorage.getItem(STORAGE_KEY) !== weekKey(now, weekStart);
   } catch {
     return false;
   }
 }
 
-export function markWeeklySummarySent(): void {
+export function markWeeklySummarySent(now: Date, weekStart: WeekStart): void {
   try {
-    localStorage.setItem(STORAGE_KEY, thisWeekKey());
+    localStorage.setItem(STORAGE_KEY, weekKey(now, weekStart));
   } catch {}
 }
 
@@ -49,9 +56,9 @@ export function buildWeeklyCard(ctx: DigestContext, now: Date): WeeklyCardData {
   const symMap: Record<string, string> = { ILS: '₪', USD: '$', CAD: 'CA$', RUB: '₽' };
   const sym = symMap[currency] ?? currency;
 
-  const weekStart = startOfWeek(now, { weekStartsOn: 1 });
-  const weekEnd = endOfWeek(now, { weekStartsOn: 1 });
-  const weekNum = getISOWeek(now);
+  const { start: weekStart, end: weekEnd } = weekBounds(now, ctx.weekStart);
+  // Numbered by its last day, so a Sunday that opens a week is not counted in the one before
+  const weekNum = getISOWeek(weekEnd);
   const weekRange = `${format(weekStart, 'd', { locale: getDateFnsLocale(ctx.language) })}–${format(weekEnd, 'd MMMM', { locale: getDateFnsLocale(ctx.language) })}`;
 
   const weekStartStr = toLocalDateKey(weekStart);

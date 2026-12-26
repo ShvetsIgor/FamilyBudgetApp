@@ -148,3 +148,29 @@ it('editing an income or expense rewrites its chat card in the same transaction'
   expect(updated).not.toHaveProperty('cardDisplay');
   expect((await getDoc(doc(current.db!, 'incomes', 'alice', 'items', income.id))).data()).not.toHaveProperty('cardDisplay');
 });
+
+it('a monthly income is created with its template, and «this and future» moves both amounts together', async () => {
+  const repeat = { userId: 'alice', name: 'Salary', amount: 100, currency: 'ILS' as const, categoryId: 'food', dayOfMonth: 10, nextDueDate: '2099-10-10' };
+  const income = await addIncome({ ...base, method: 'bank', tags: ['recurring'] }, repeat);
+  const templates = async () => (await getDocs(collection(current.db!, 'recurringIncome', 'alice', 'items'))).docs;
+  const [template] = await templates();
+  expect(income.recurringIncomeId).toBe(template.id);
+  expect(template.data()).toMatchObject({ amount: 100, isActive: true });
+  const stored = async () => (await getDoc(doc(current.db!, 'incomes', 'alice', 'items', income.id))).data();
+  expect(await stored()).not.toHaveProperty('repeat');
+
+  await updateIncome({ ...base, method: 'bank', tags: ['recurring'], id: income.id, amount: 150, previous: income });
+  expect((await templates())[0].data().amount).toBe(100);
+  expect((await stored())?.recurringIncomeId).toBe(template.id);
+
+  await updateIncome({ ...base, method: 'bank', tags: ['recurring'], id: income.id, amount: 200, previous: income, futureTemplateId: template.id });
+  expect((await templates())[0].data()).toMatchObject({ amount: 200, nextDueDate: '2099-10-10', isActive: true });
+  expect(await stored()).toMatchObject({ amount: 200, recurringIncomeId: template.id });
+  expect(await stored()).not.toHaveProperty('futureTemplateId');
+  expect((await stats()).data()?.totalIncome).toBe(200);
+});
+it('a monthly income that cannot be saved leaves no template behind', async () => {
+  const repeat = { userId: 'alice', name: 'Salary', amount: 100, currency: 'ILS' as const, categoryId: 'food', dayOfMonth: 10, nextDueDate: '2099-10-10' };
+  await expect(addIncome({ ...base, method: 'bank', amount: 0 }, repeat)).rejects.toThrow('invalid-income');
+  expect((await getDocs(collection(current.db!, 'recurringIncome', 'alice', 'items'))).size).toBe(0);
+});

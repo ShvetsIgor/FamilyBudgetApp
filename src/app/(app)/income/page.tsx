@@ -9,6 +9,8 @@ import { useAppSelector, useAppDispatch } from '@/store/store';
 import { prependIncome, removeIncome, updateIncome as updateIncomeAction } from '@/features/income/store/incomeSlice';
 import { fetchMonthIncome, addIncome, updateIncome, deleteIncome } from '@/features/income/services/incomeService';
 import { IncomeCard } from '@/features/income/components/IncomeCard';
+import { RecurringIncomeSection } from '@/features/income/components/RecurringIncomeRepeat';
+import { useRecurringScope } from '@/features/income/components/RecurringScopeDialog';
 import { IncomeForm } from '@/features/income/components/IncomeForm';
 import { formatAmount } from '@/shared/utils/currency';
 import { cn } from '@/shared/utils/cn';
@@ -93,6 +95,8 @@ export default function IncomePage() {
       })
       .finally(() => setFamilyLoading(false));
   }, [isFamilyView, user, members, selectedMonth, incomeCategories, familyReload]);
+  const { askScope, scopeDialog } = useRecurringScope();
+  const [templatesVersion, setTemplatesVersion] = useState(0);
   const monthBarRef = useRef<HTMLDivElement>(null);
 
   const isCurrentMonth = selectedMonth === currentMonth;
@@ -128,21 +132,29 @@ export default function IncomePage() {
 
   async function handleEdit(data: Omit<AddIncomeInput, 'userId'>) {
     if (!user || !editingIncome) return;
-    dispatch(updateIncomeAction(await updateIncome({
+    const scope = await askScope(editingIncome, data.amount);
+    if (!scope) return;
+    const updated = await updateIncome({
       ...data,
       tags: editingIncome.tags,
       userId: user.id,
       id: editingIncome.id,
       previous: editingIncome,
       cardDisplay: { language, category: incomeCategories.find((c) => c.id === data.categoryId) },
-    })));
+      futureTemplateId: scope.futureTemplateId,
+    });
+    dispatch(updateIncomeAction(updated));
+    // A past month is held here, not in the store
+    setLocalIncomes((list) => list?.map((item) => (item.id === updated.id ? updated : item)) ?? null);
+    if (scope.futureTemplateId) setTemplatesVersion((n) => n + 1);
     setEditingIncome(null);
   }
 
   async function handleDelete(income: SerializableIncome) {
-    if (!user || !confirm(t('income.confirmDelete'))) return;
+    if (!user || !confirm(t(income.tags.includes('recurring') ? 'income.confirmDeleteRecurring' : 'income.confirmDelete'))) return;
     await deleteIncome(user.id, income);
     dispatch(removeIncome(income.id));
+    setLocalIncomes((list) => list?.filter((item) => item.id !== income.id) ?? null);
   }
 
   const familyIncomes = familyData?.incomes ?? [];
@@ -269,6 +281,8 @@ export default function IncomePage() {
           </div>
         )}
 
+        {!isFamilyView && isCurrentMonth && <RecurringIncomeSection key={templatesVersion} />}
+
         {/* Family income groups */}
         {isFamilyView && !familyLoading && (
           <FamilyLoadNotice
@@ -349,6 +363,7 @@ export default function IncomePage() {
           ) : null}
         </div>
       </div>
+      {scopeDialog}
 
     </div>
   );

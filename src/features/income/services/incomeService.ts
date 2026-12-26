@@ -22,6 +22,7 @@ import { getDb } from '@/shared/lib/firebase';
 import { prepareSavedCardEdits, type CardDisplay } from '@/features/chat/services/savedCardSync';
 import { queueLinkedChatMessageDeletes } from '@/features/expenses/services/expensesService';
 import { toLocalMonthKey } from '@/shared/utils/dateKey';
+import { queueAddRecurringIncome, type AddRecurringIncomeInput } from './recurringIncomeService';
 import type { SerializableIncome, Currency, Privacy } from '@/shared/types';
 
 type IncomeMethod = 'cash' | 'card' | 'bank' | 'other';
@@ -49,6 +50,7 @@ function toSerializable(id: string, data: Record<string, unknown>): Serializable
     comment: data.comment as string | undefined,
     tags: (data.tags as string[]) ?? [],
     privacy: data.privacy as Privacy,
+    ...(data.recurringIncomeId ? { recurringIncomeId: data.recurringIncomeId as string } : {}),
     createdAt: toISO(data.createdAt),
     updatedAt: toISO(data.updatedAt),
   };
@@ -115,6 +117,8 @@ export interface AddIncomeInput {
   tags?: string[];
   privacy: Privacy;
   operationId?: string;
+  /** The monthly template this entry belongs to. */
+  recurringIncomeId?: string;
 }
 
 export interface UpdateIncomeInput extends AddIncomeInput {
@@ -122,6 +126,8 @@ export interface UpdateIncomeInput extends AddIncomeInput {
   previous: SerializableIncome;
   /** How the chat card should show the edited entry. */
   cardDisplay?: CardDisplay;
+  /** «This and future»: the template whose amount changes in the same transaction. */
+  futureTemplateId?: string;
 }
 
 export interface IncomeStatsDelta {
@@ -182,7 +188,8 @@ export function queueAddIncome(batch: Transaction | WriteBatch, input: AddIncome
   return toSerializable(ref.id, { ...data, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
 }
 
-export async function addIncome(input: AddIncomeInput): Promise<SerializableIncome> {
+/** `repeat` creates the monthly template together with its first entry. */
+export async function addIncome(input: AddIncomeInput, repeat?: AddRecurringIncomeInput): Promise<SerializableIncome> {
   const ref = doc(incCol(input.userId));
   const receipt = input.operationId ? doc(getDb(), 'users', input.userId, 'entryOperations', input.operationId) : null;
   return runTransaction(getDb(), async tx => {
@@ -196,7 +203,8 @@ export async function addIncome(input: AddIncomeInput): Promise<SerializableInco
       }
     }
     const privacy = await readEntryPrivacy(tx, input.userId, 'income', [input.categoryId], input.privacy);
-    const income = queueAddIncome(tx, { ...input, privacy }, ref.id);
+    const recurringIncomeId = repeat ? queueAddRecurringIncome(tx, repeat) : input.recurringIncomeId;
+    const income = queueAddIncome(tx, { ...input, privacy, recurringIncomeId }, ref.id);
     if (receipt) tx.set(receipt, { kind: 'income', entryId: ref.id, createdAt: serverTimestamp() });
     return income;
   });
@@ -204,7 +212,8 @@ export async function addIncome(input: AddIncomeInput): Promise<SerializableInco
 
 export async function updateIncome(input: UpdateIncomeInput): Promise<SerializableIncome> {
   if (!Number.isFinite(input.amount) || input.amount <= 0 || !input.categoryId || Number.isNaN(input.date.getTime())) throw new Error('invalid-income');
-  const { userId, id, previous: _previous, operationId: _operationId, cardDisplay, date, ...rest } = input;
+  const { userId, id, previous: _previous, operationId: _operationId, cardDisplay, futureTemplateId, date, ...fields } = input;
+  const rest = futureTemplateId ? { ...fields, recurringIncomeId: futureTemplateId } : fields;
   const messages = await getDocs(query(collection(getDb(), 'messages', userId, 'items'), where('incomeId', '==', id)));
   return runTransaction(getDb(), async tx => {
     const ref = doc(getDb(), 'incomes', userId, 'items', id);
@@ -212,11 +221,13 @@ export async function updateIncome(input: UpdateIncomeInput): Promise<Serializab
     if (!snap.exists()) throw new Error('income-not-found');
     const previous = toSerializable(snap.id, snap.data());
     const privacy = await readEntryPrivacy(tx, userId, 'income', [input.categoryId], previous.privacy === 'secret' ? 'secret' : input.privacy, true);
+    const template = futureTemplateId ? await tx.get(doc(getDb(), 'recurringIncome', userId, 'items', futureTemplateId)) : null;
     const editCards = await prepareSavedCardEdits(tx, messages.docs.map(d => d.ref));
     const data = Object.fromEntries(Object.entries({ ...rest, userId, privacy,
       comment: input.comment ?? deleteField(), date: Timestamp.fromDate(date), updatedAt: serverTimestamp(),
     }).filter(([,v]) => v !== undefined));
     tx.update(ref, data);
+    if (template?.exists()) tx.update(template.ref, { amount: input.amount });
     for (const delta of buildIncomeStatsDeltas(previous, input)) queueMonthlyIncomeUpdate(tx, userId, delta);
     const updated = { ...previous, ...rest, userId, id, privacy, date: date.toISOString(), updatedAt: new Date().toISOString() };
     editCards(previous, updated, cardDisplay);

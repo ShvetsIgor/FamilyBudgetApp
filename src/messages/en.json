@@ -111,10 +111,7 @@
     "overBy": "over by",
     "addCategories": "Add categories",
     "addCategory": "Add category",
-    "notePlaceholder": "Note…",
-    "receiptTotal": "Receipt total",
-    "categoryAmount": "Category amount",
-    "closeAmountAria": "Close amount input"
+    "notePlaceholder": "Note…"
   },
   "income": {
     "title": "Add Income",
@@ -151,7 +148,19 @@
     "familyEmpty": "No family income this month",
     "add": "Add income",
     "recurringErrorTitle": "Recurring income needs attention",
-    "recurringError": "Check the recurring income category and your connection. The app will retry on its next launch."
+    "recurringError": "Check the recurring income category and your connection. The app will retry on its next launch.",
+    "repeatsMonthly": "Repeats every month",
+    "repeatOff": "Repeat is off",
+    "repeatNext": "Next: {date} · {amount}",
+    "repeatStop": "Turn repeat off",
+    "repeatStart": "Turn repeat on",
+    "repeatUseAmount": "Use {amount} from now on",
+    "repeatSection": "Monthly income",
+    "scopeTitle": "Which income should change?",
+    "scopeText": "Future months are set to {old}. The new amount is {new}.",
+    "scopeOne": "Only this one",
+    "scopeFuture": "This and future ones",
+    "confirmDeleteRecurring": "Delete this income? The monthly repeat stays on; you can turn it off separately."
   },
   "expenses": {
     "search": "Search by store, comment, category…",
@@ -866,7 +875,8 @@
       "setupFirst": "You need categories first: type any expense, like “coffee 20”, and I’ll offer a set. Then send the receipt again.",
       "unconfirmed": "Couldn’t confirm the save. Tap “Save” on the card again — it won’t be recorded twice.",
       "edit": "Fix in the form"
-    }
+    },
+    "undoFailed": "Couldn't undo. The expense is still there. Check your connection and try again."
   },
   "onboarding": {
     "hi": "Hi{name}!",

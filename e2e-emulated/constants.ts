@@ -22,3 +22,5 @@ export const FRANK = { email: 'frank@e2e.test', name: 'Frank' };
 export const DAVE = { email: 'dave@e2e.test', name: 'Dave' };
 /** Has an expense, an income and a chat message; wiped from Settings by the navigation spec. */
 export const GRACE = { email: 'grace@e2e.test', name: 'Grace' };
+/** An expense from an earlier month with its chat card, and nothing else: fixes made from the chat. */
+export const HEIDI = { email: 'heidi@e2e.test', name: 'Heidi' };

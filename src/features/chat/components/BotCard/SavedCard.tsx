@@ -1,4 +1,5 @@
 'use client';
+import { ChevronRight } from 'lucide-react';
 import { useT } from '@/shared/hooks/useT';
 
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
@@ -16,23 +17,29 @@ interface SavedCardProps {
   edited?: boolean;
   alert?: string;
   onUndo?: () => void;
+  /** Opens the entry, where it can be changed or deleted. */
+  onOpen?: () => void;
 }
 
-export function SavedCard({ icon, color, title, hint, amount, currency, isIncome, edited, alert, onUndo }: SavedCardProps) {
+export function SavedCard({ icon, color, title, hint, amount, currency, isIncome, edited, alert, onUndo, onOpen }: SavedCardProps) {
   const t = useT();
   const C = useChatTokens();
   const subtitle = [hint, edited ? t('chat.edited') : undefined].filter(Boolean).join(' · ');
   const badgeColor = isIncome ? '#10b981' : C.sage;
   const amountColor = isIncome ? '#10b981' : C.fg;
 
+  // A button only when there is an entry to open; the markup inside is phrasing-only for that
+  const Row = onOpen ? 'button' : 'div';
+
   return (
     <div>
       {/* Main row */}
-      <div
-        className="flex items-center gap-3"
+      <Row
+        {...(onOpen ? { type: 'button' as const, onClick: onOpen } : {})}
+        className={`flex w-full items-center gap-3 text-left ${onOpen ? 'cursor-pointer transition-opacity active:opacity-60' : ''}`}
         style={{ padding: '12px 14px 12px 12px', borderLeft: `4px solid ${color}` }}
       >
-        <div
+        <span
           className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px]"
           style={{ background: color + '20' }}
         >
@@ -48,21 +55,22 @@ export function SavedCard({ icon, color, title, hint, amount, currency, isIncome
               </svg>
             )}
           </span>
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="m-0 text-[14.5px] font-extrabold leading-tight" style={{ color: C.fg, letterSpacing: -0.2 }}>
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[14.5px] font-extrabold leading-tight" style={{ color: C.fg, letterSpacing: -0.2 }}>
             {title}
-          </p>
+          </span>
           {subtitle && (
-            <p className="m-0 mt-0.5 text-[11.5px] font-bold" style={{ color: C.sub }}>
+            <span className="mt-0.5 block text-[11.5px] font-bold" style={{ color: C.sub }}>
               {subtitle}
-            </p>
+            </span>
           )}
-        </div>
+        </span>
         <span className="text-[17px] font-black tabular-nums" style={{ color: amountColor, letterSpacing: -0.3 }}>
           {isIncome ? '+' : ''}{currency}{'\u202F'}{amount.toLocaleString()}
         </span>
-      </div>
+        {onOpen && <ChevronRight aria-hidden className="-ml-1 h-4 w-4 shrink-0" style={{ color: C.sub }} />}
+      </Row>
 
       {/* Alert row */}
       {alert && (

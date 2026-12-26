@@ -178,6 +178,8 @@ export interface SerializableIncome {
   comment?: string;
   tags: string[];
   privacy: Privacy;
+  /** The monthly template this entry came from. Absent on entries written before 2026-12-26. */
+  recurringIncomeId?: string;
   createdAt: string;
   updatedAt: string;
 }

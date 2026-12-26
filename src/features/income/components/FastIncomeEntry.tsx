@@ -2,13 +2,14 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { X, Calendar, MessageSquare, ChevronRight, Trash2 } from 'lucide-react';
+import { X, Calendar, MessageSquare, ChevronRight } from 'lucide-react';
 import { format, parseISO, isToday, isYesterday } from 'date-fns';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 import { useAppSelector, useAppDispatch } from '@/store/store';
-import { prependIncome, updateIncome, removeIncome } from '@/features/income/store/incomeSlice';
-import { addIncome, updateIncome as updateIncomeService, deleteIncome } from '@/features/income/services/incomeService';
+import { prependIncome, updateIncome } from '@/features/income/store/incomeSlice';
+import { addIncome, updateIncome as updateIncomeService } from '@/features/income/services/incomeService';
 import { addRecurringIncome } from '@/features/income/services/recurringIncomeService';
+import { useRecurringScope } from '@/features/income/components/RecurringScopeDialog';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { selectAllActiveCategories } from '@/features/categories/store/selectors';
 import { CategoryFolderPickerSheet } from '@/features/categories/components/CategoryFolderPickerSheet';
@@ -64,22 +65,9 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
 
   function tap(key: NumKey) { setAmount((cur) => applyKey(cur, String(key))); }
 
-  function goBack() { window.history.length > 1 ? router.back() : router.replace('/income'); }
+  const { askScope, scopeDialog } = useRecurringScope();
 
-  // Delete lives here so mobile (row tap → this screen) can remove an income
-  async function handleDelete() {
-    if (!user || !initialIncome || saving) return;
-    if (!confirm(t('income.confirmDelete'))) return;
-    setSaving(true);
-    try {
-      await deleteIncome(user.id, initialIncome);
-      dispatch(removeIncome(initialIncome.id));
-      haptic('warning');
-      goBack();
-    } catch {
-      setSaving(false);
-    }
-  }
+  function goBack() { window.history.length > 1 ? router.back() : router.replace('/income'); }
 
   async function recordIncomeInChat(hint: string | undefined, incomeId?: string) {
     if (!user) return;
@@ -105,6 +93,8 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
       let recurringTemplate: Parameters<typeof addRecurringIncome>[0] | null = null;
 
       if (initialIncome) {
+        const scope = await askScope(initialIncome, amountNum);
+        if (!scope) { setSaving(false); return; }
         const updated = await updateIncomeService({
           userId: user.id, id: initialIncome.id, amount: amountNum, currency,
           categoryId, date, method, privacy: initialIncome.privacy,
@@ -112,6 +102,7 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
           tags: initialIncome.tags,
           previous: initialIncome,
           cardDisplay: { language, category },
+          futureTemplateId: scope.futureTemplateId,
         });
         dispatch(updateIncome(updated));
         goBack();
@@ -145,28 +136,15 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
         }
       }
 
-      // The income is written BEFORE the template. The other order meant a
-      // failed income write left a template behind, and the retry the user
-      // was invited to make created a second one — a salary generated twice
-      // every month from then on. This way a failure writes nothing.
+      // One transaction for the income and its monthly template: a failure
+      // writes neither, so the retry cannot leave a second salary behind.
       const income = await addIncome({
         userId: user.id, amount: amountNum, currency, categoryId, date,
         method, privacy: 'regular', comment: normalizeName(comment) || undefined,
         tags: isRecurring ? ['recurring'] : [],
-      });
+      }, recurringTemplate ?? undefined);
       dispatch(prependIncome(income));
       haptic('success');
-
-      if (recurringTemplate) {
-        // Secondary, like the chat card below: the money is already recorded,
-        // so a failure here must not invite a retry that doubles it. The
-        // template can be re-created from /recurring.
-        try {
-          await addRecurringIncome(recurringTemplate);
-        } catch (err) {
-          console.error('recurring income template write failed (income already saved)', err);
-        }
-      }
 
       // Secondary chat-history write — must not undo the saved income or
       // block navigation (a retry would duplicate the income).
@@ -179,6 +157,7 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
       goBack();
     } catch {
       // Only the FINANCIAL write reaches here — re-enable retry.
+      window.alert(t('common.error'));
       setSaving(false);
     }
   }
@@ -211,17 +190,7 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
         ) : (
           <EntryKindTabs active="income" />
         )}
-        {initialIncome ? (
-          <button
-            onClick={handleDelete}
-            aria-label={t('common.delete')}
-            className="fb-touch-target flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
-        ) : (
-          <div className="w-8" />
-        )}
+        <div className="w-8" />
       </div>
 
       {/* ── Amount row ── */}
@@ -447,6 +416,7 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
         onSelectCategory={(cat) => { setCategoryId(cat.id); setShowCatPicker(false); }}
       />
     )}
+    {scopeDialog}
     </div>
   );
 }

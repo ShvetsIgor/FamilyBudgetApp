@@ -11,7 +11,7 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/
 import { doc, setDoc, Timestamp } from 'firebase/firestore';
 import {
   E2E_PROJECT_ID, AUTH_EMULATOR, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT,
-  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE,
+  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI,
 } from './constants';
 
 async function createAuthUser(email: string, password: string): Promise<string> {
@@ -36,6 +36,7 @@ export interface SeededUsers {
   erinUid: string;
   frankUid: string;
   graceUid: string;
+  heidiUid: string;
 }
 
 function profile(uid: string, name: string, email: string, extra: Record<string, unknown> = {}) {
@@ -56,6 +57,7 @@ export async function seedEmulators(): Promise<SeededUsers> {
   const erinUid = await createAuthUser(ERIN.email, PASSWORD);
   const frankUid = await createAuthUser(FRANK.email, PASSWORD);
   const graceUid = await createAuthUser(GRACE.email, PASSWORD);
+  const heidiUid = await createAuthUser(HEIDI.email, PASSWORD);
 
   const testEnv: RulesTestEnvironment = await initializeTestEnvironment({
     projectId: E2E_PROJECT_ID,
@@ -170,6 +172,28 @@ export async function seedEmulators(): Promise<SeededUsers> {
       kind: 'user', text: 'lunch 71', status: 'saved', createdAt: Timestamp.now(),
     });
 
+    // Heidi: an expense from three months ago whose card is still in the chat
+    await setDoc(doc(db, 'users', heidiUid), profile(heidiUid, HEIDI.name, HEIDI.email));
+    for (const [type, id, name] of [['expense', 'cat-food', 'Food'], ['expense', 'cat-books', 'Books'], ['income', 'cat-pay', 'Pay']] as const) {
+      await setDoc(doc(db, 'categories', heidiUid, type, id), {
+        userId: heidiUid, name, icon: 'box', color: '#8AA9D6', type, order: 0, isPrivate: false,
+      });
+    }
+    const threeMonthsAgo = new Date(new Date().getFullYear(), new Date().getMonth() - 3, 15, 12);
+    await setDoc(doc(db, 'expenses', heidiUid, 'items', 'heidi-old'), {
+      userId: heidiUid, amount: 83, currency: 'ILS', categoryId: 'cat-food',
+      date: Timestamp.fromDate(threeMonthsAgo), paymentMethod: 'card', tags: [], privacy: 'regular', splits: [],
+      isRecurring: false, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+    });
+    await setDoc(doc(db, 'messages', heidiUid, 'items', 'heidi-text'), {
+      userId: heidiUid, senderId: heidiUid, kind: 'user', text: 'old lunch 83', status: 'saved', expenseId: 'heidi-old', createdAt: Timestamp.now(),
+    });
+    await setDoc(doc(db, 'messages', heidiUid, 'items', 'heidi-card'), {
+      userId: heidiUid, senderId: 'bot', kind: 'bot', text: 'Saved', status: 'saved', expenseId: 'heidi-old', createdAt: Timestamp.now(),
+      card: { kind: 'saved', data: { icon: 'box', color: '#8AA9D6', title: 'Food', catName: null, groupName: null,
+        amount: 83, currency: '₪', expenseId: 'heidi-old', userMsgId: 'heidi-text' } },
+    });
+
     // Dave: a little of everything the deletion must remove
     await setDoc(doc(db, 'users', daveUid), profile(daveUid, DAVE.name, DAVE.email));
     await setDoc(doc(db, 'categories', daveUid, 'expense', 'cat-food'), {
@@ -186,5 +210,5 @@ export async function seedEmulators(): Promise<SeededUsers> {
   });
 
   await testEnv.cleanup();
-  return { aliceUid, bobUid, carolUid, daveUid, erinUid, frankUid, graceUid };
+  return { aliceUid, bobUid, carolUid, daveUid, erinUid, frankUid, graceUid, heidiUid };
 }

@@ -192,7 +192,6 @@ export function FastExpenseEntry({
   );
   const [newCategoryFolderId, setNewCategoryFolderId] = useState<string | null>(null);
   const [returnToCategorySheetMode, setReturnToCategorySheetMode] = useState<EntryMode | null>(null);
-  const [amountEditorTarget, setAmountEditorTarget] = useState<'total' | number | null>(null);
 
   const selectedCat = allCats.find((c) => c.id === selectedCatId);
 
@@ -348,10 +347,15 @@ export function FastExpenseEntry({
 
   function openAmountEditor(target: 'total' | number) {
     setEditing(target);
-    setAmountEditorTarget(target);
     setShowDate(false);
     setShowComment(false);
   }
+
+  /** Opened directly there is nothing to go back to. */
+  const goBack = useCallback(() => {
+    if (window.history.length > 1) router.back();
+    else router.replace(fromChat ? '/home' : '/expenses');
+  }, [router, fromChat]);
 
   // Cancel from chat-driven Split → remove originating chat bubble (saves nothing)
   const handleClose = useCallback(async () => {
@@ -362,8 +366,8 @@ export function FastExpenseEntry({
         await deleteMessage(user.id, initialUserMsgId);
       } catch { /* ignore */ }
     }
-    router.back();
-  }, [fromChat, initialUserMsgId, keepChatMessage, user, dispatch, router]);
+    goBack();
+  }, [fromChat, initialUserMsgId, keepChatMessage, user, dispatch, goBack]);
 
   function changeCategory(cat: Category, folder?: CategoryPickerFolder | null) {
     setSelectedCatId(cat.id);
@@ -475,7 +479,8 @@ export function FastExpenseEntry({
           cardDisplay: { language, category, folder: folderGroups.find((g) => g.id === category?.folderId) },
         });
         dispatch(updateExpenseAction(updated));
-        router.push(`/expenses/${initialExpense.id}`);
+        // Back, not push: a new history entry would leave this form behind the entry
+        goBack();
       } else {
         const exp = await addExpense({ ...base, ...(initialUserMsgId ? { operationId: `chat-${initialUserMsgId}` } : {}) });
         dispatch(prependExpense(exp));
@@ -531,7 +536,8 @@ export function FastExpenseEntry({
         } catch (err) {
           console.error('chat card write failed (expense already saved)', err);
         }
-        router.push(fromChat ? '/home' : '/expenses');
+        // Replaces the form, so Back cannot reopen it with the amount just saved
+        router.replace(fromChat ? '/home' : '/expenses');
       }
     } catch (error) {
       window.alert(error instanceof Error && error.message === 'linked-expense-use-original-flow'
@@ -570,20 +576,6 @@ export function FastExpenseEntry({
     splitsOverflow ||
     (entryMode === 'single' && !selectedCat) ||
     splitModeInvalid;
-  const amountEditorSplit = typeof amountEditorTarget === 'number'
-    ? splits[amountEditorTarget] ?? null
-    : null;
-  const amountEditorOpen = amountEditorTarget === 'total' || !!amountEditorSplit;
-  const amountEditorIcon = amountEditorSplit?.icon ?? displayIcon;
-  const amountEditorColor = amountEditorSplit?.color ?? catColor;
-  const amountEditorTitle = amountEditorSplit
-    ? t.cat(amountEditorSplit.name)
-    : entryMode === 'single' && selectedCat
-      ? t.cat(selectedCat.name)
-      : t('expense.numpadTotal');
-  const amountEditorValue = amountEditorTarget === 'total'
-    ? total
-    : amountEditorSplit?.amount ?? '0';
 
   return (
     <>
@@ -617,10 +609,20 @@ export function FastExpenseEntry({
         onClick={() => openAmountEditor('total')}
         className={cn(
           'mx-4 min-h-11 px-4 py-1.5 rounded-[18px] cursor-pointer flex items-baseline justify-between shrink-0 transition-all border-[1.5px] text-left',
-          amountEditorTarget === 'total' ? 'bg-primary/10 border-primary' : 'bg-transparent border-transparent'
+          editing === 'total' ? 'bg-primary/10 border-primary' : 'bg-transparent border-transparent'
         )}
       >
-        <span className="text-[11px] font-extrabold text-muted-foreground uppercase tracking-wider">{t('expense.numpadTotal')}</span>
+        <span className="text-[11px] font-extrabold text-muted-foreground uppercase tracking-wider">
+          {t('expense.numpadTotal')}
+          {/* The remainder row scrolls away under several categories; the figure must not */}
+          {entryMode === 'split' && splits.length > 0 && (remainder > 0.01 || splitsOverflow) && (
+            <span className={cn('block normal-case tracking-normal', splitsOverflow && 'text-destructive')}>
+              {splitsOverflow
+                ? `${t('expense.overBy')} ${symbol}${(splitsSum - totalNum).toFixed(2)}`
+                : `${t('expense.remainderTitle')} ${symbol}${remainder.toFixed(2)}`}
+            </span>
+          )}
+        </span>
         <div className="flex items-baseline gap-1">
           <span className="text-base font-bold text-muted-foreground">{symbol}</span>
           <span className="text-[32px] font-black text-foreground tracking-[-0.03em] leading-none tabular-nums">
@@ -640,8 +642,8 @@ export function FastExpenseEntry({
               onClick={() => {
                 setEntryMode(mode);
                 setEditing(mode === 'single' ? 'total' : editing);
-                setAmountEditorTarget(null);
               }}
+              aria-pressed={selected}
               className={cn(
                 'min-h-11 rounded-[12px] text-sm font-black transition-all',
                 selected ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
@@ -677,7 +679,7 @@ export function FastExpenseEntry({
                 {initialStore ? displayName : activeFolder ? t.cat(activeFolder.name) : t('expense.tapToPick')}
               </div>
             </div>
-            <span className="text-lg font-black text-foreground tabular-nums">{symbol}{total}</span>
+            <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
           </button>
         ) : (
           <>
@@ -706,7 +708,7 @@ export function FastExpenseEntry({
             </div>
 
             {splits.map((sp, i) => {
-              const isEditing = amountEditorTarget === i;
+              const isEditing = editing === i;
               return (
             <div
               key={i}
@@ -735,7 +737,6 @@ export function FastExpenseEntry({
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (amountEditorTarget === i) setAmountEditorTarget(null);
                   removeSplit(i);
                 }}
                 className="text-muted-foreground hover:text-foreground transition-colors text-sm px-1"
@@ -840,6 +841,27 @@ export function FastExpenseEntry({
         })}
       </div>
 
+      {/* ── Numpad: types into the highlighted amount. The calendar needs its room. ── */}
+      {!showDate && (
+        <div className="px-3 pt-0.5 grid grid-cols-3 shrink-0" style={{ gridAutoRows: '44px', gap: '4px' }}>
+          {NUMPAD_KEYS.map((k) => (
+            <button
+              key={String(k)}
+              type="button"
+              onClick={() => tap(k)}
+              className="bg-card rounded-xl font-extrabold transition-colors active:bg-muted border-0"
+              style={{
+                fontSize: typeof k === 'number' ? 20 : 16,
+                color: k === '⌫' ? 'hsl(var(--muted-foreground))' : 'hsl(var(--foreground))',
+                boxShadow: '0 1px 2px rgba(61,44,31,.05)',
+              }}
+            >
+              {k}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* ── Save bar ── */}
       <div className="px-4 pt-1.5 pb-safe shrink-0" style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}>
         <button
@@ -858,76 +880,6 @@ export function FastExpenseEntry({
       </div>
     </div>
     </div>
-
-    {amountEditorOpen && (
-      <div
-        className="fixed inset-0 z-65 flex items-end justify-center bg-black/35 lg:items-center lg:p-6"
-        onClick={() => setAmountEditorTarget(null)}
-      >
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={amountEditorTitle}
-          className="w-full rounded-t-[24px] bg-background px-4 pb-safe pt-4 shadow-2xl lg:max-w-[360px] lg:rounded-[24px]"
-          style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 14px)' }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="mb-3 flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px]" style={{ background: amountEditorColor + '20' }}>
-              <StickerIcon icon={amountEditorIcon} color={amountEditorColor} className="h-6 w-6" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-black text-foreground">{amountEditorTitle}</div>
-              <div className="text-[11px] font-bold text-muted-foreground">
-                {amountEditorTarget === 'total' ? t('expense.receiptTotal') : t('expense.categoryAmount')}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setAmountEditorTarget(null)}
-              className="flex h-10 w-10 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
-              aria-label={t('expense.closeAmountAria')}
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-
-          <div
-            className="mb-3 flex min-h-[64px] items-baseline justify-end rounded-[18px] border px-4 py-3"
-            style={{ borderColor: amountEditorColor + '55', background: amountEditorColor + '10' }}
-          >
-            <span className="mr-1 text-base font-bold text-muted-foreground">{symbol}</span>
-            <span className="text-[34px] font-black leading-none text-foreground tabular-nums">{amountEditorValue}</span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-1.5" style={{ gridAutoRows: '44px' }}>
-            {NUMPAD_KEYS.map((k) => (
-              <button
-                key={String(k)}
-                onClick={() => tap(k)}
-                className="rounded-xl bg-card font-extrabold transition-colors active:bg-muted"
-                style={{
-                  fontSize: typeof k === 'number' ? 21 : 16,
-                  color: k === '⌫' ? 'hsl(var(--muted-foreground))' : 'hsl(var(--foreground))',
-                  boxShadow: '0 1px 2px rgba(61,44,31,.06)',
-                }}
-              >
-                {k}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setAmountEditorTarget(null)}
-            className="mt-3 w-full rounded-[16px] py-3 text-sm font-black text-primary-foreground"
-            style={{ background: amountEditorColor }}
-          >
-            {t('common.done')}
-          </button>
-        </div>
-      </div>
-    )}
 
     <CategoryFolderPickerSheet
       open={categorySheetMode !== null}
@@ -1020,7 +972,6 @@ export function FastExpenseEntry({
           if (targetMode === 'split') {
             const newIdx = splits.length;
             addSplit(newCat, targetFolder ? { id: targetFolder.id, name: targetFolder.name, color: targetFolder.color } : null);
-            setAmountEditorTarget(newIdx);
             setEditing(newIdx);
             setCategorySheetMode(null);
           } else {

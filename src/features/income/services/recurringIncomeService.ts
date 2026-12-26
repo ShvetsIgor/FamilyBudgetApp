@@ -1,9 +1,10 @@
 import {
-  collection, doc, addDoc, deleteDoc, getDocs,
-  updateDoc, serverTimestamp, Timestamp,
+  collection, doc, getDocs, setDoc,
+  updateDoc, serverTimestamp, Timestamp, type Transaction,
 } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
-import type { Currency } from '@/shared/types';
+import { toLocalDateKey } from '@/shared/utils/dateKey';
+import type { Currency, SerializableIncome } from '@/shared/types';
 
 export interface RecurringIncomeItem {
   id: string;
@@ -54,18 +55,64 @@ export interface AddRecurringIncomeInput {
   nextDueDate: string;
 }
 
-export async function addRecurringIncome(input: AddRecurringIncomeInput): Promise<RecurringIncomeItem> {
-  const ref = await addDoc(col(input.userId), {
-    ...input,
-    isActive: true,
-    createdAt: serverTimestamp(),
-  });
-  return {
-    id: ref.id,
-    ...input,
-    isActive: true,
-    createdAt: new Date().toISOString(),
-  };
+const newTemplateData = (input: AddRecurringIncomeInput) => ({ ...input, isActive: true, createdAt: serverTimestamp() });
+
+export async function addRecurringIncome(input: AddRecurringIncomeInput): Promise<void> {
+  await setDoc(doc(col(input.userId)), newTemplateData(input));
+}
+
+/** Creates the template in the caller's transaction, so an entry and its repeat are saved together or not at all. */
+export function queueAddRecurringIncome(tx: Transaction, input: AddRecurringIncomeInput): string {
+  const ref = doc(col(input.userId));
+  tx.set(ref, newTemplateData(input));
+  return ref.id;
+}
+
+/**
+ * The template behind an entry. Newer entries store its id, generated ones
+ * carry it in their own id. The first entry of an older template has neither:
+ * it is matched by category, currency and day of the month, and only when a
+ * single template fits. The amount is not compared — a corrected salary next
+ * to an uncorrected template is exactly the case this exists for.
+ */
+export function findIncomeTemplate(
+  income: SerializableIncome, templates: RecurringIncomeItem[],
+): RecurringIncomeItem | null {
+  if (income.recurringIncomeId) return templates.find((t) => t.id === income.recurringIncomeId) ?? null;
+  const generated = templates.find((t) => income.id.startsWith(`recurring-${t.id}-`));
+  if (generated) return generated;
+  if (!income.tags.includes('recurring') || income.id.startsWith('recurring-')) return null;
+  const [year, month, day] = toLocalDateKey(income.date).split('-').map(Number);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const fitting = templates.filter((t) => t.categoryId === income.categoryId
+    && t.currency === income.currency && Math.min(t.dayOfMonth, daysInMonth) === day);
+  const active = fitting.filter((t) => t.isActive);
+  const candidates = active.length > 0 ? active : fitting;
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+/** Reads nothing for an entry that never repeated. */
+export async function fetchIncomeTemplate(userId: string, income: SerializableIncome): Promise<RecurringIncomeItem | null> {
+  if (!income.recurringIncomeId && !income.tags.includes('recurring')) return null;
+  return findIncomeTemplate(income, await fetchRecurringIncome(userId));
+}
+
+export async function setRecurringIncomeAmount(userId: string, id: string, amount: number): Promise<void> {
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('invalid-income');
+  await updateDoc(doc(col(userId), id), { amount });
+}
+
+/**
+ * Switches the monthly repeat off or back on. Switching on moves the schedule
+ * past today: the months it was off for must not be booked all at once.
+ */
+export async function setRecurringIncomeActive(
+  userId: string, item: RecurringIncomeItem, isActive: boolean, todayKey = toLocalDateKey(new Date()),
+): Promise<RecurringIncomeItem> {
+  let { nextDueDate } = item;
+  if (isActive) while (nextDueDate <= todayKey) nextDueDate = nextIncomeDueDate(nextDueDate, item.dayOfMonth);
+  await updateDoc(doc(col(userId), item.id), { isActive, nextDueDate });
+  return { ...item, isActive, nextDueDate };
 }
 
 /**
@@ -102,17 +149,4 @@ export function dueIncomeOccurrences(
     cursor = nextIncomeDueDate(cursor, dayOfMonth);
   }
   return due;
-}
-
-export async function advanceRecurringIncomeNextDue(userId: string, item: RecurringIncomeItem): Promise<string> {
-  const nextDue = nextIncomeDueDate(item.nextDueDate, item.dayOfMonth);
-  await updateDoc(doc(getDb(), 'recurringIncome', userId, 'items', item.id), { nextDueDate: nextDue });
-  return nextDue;
-}
-
-/** Moves a template straight to the first occurrence after `todayKey`. */
-export async function setRecurringIncomeNextDue(
-  userId: string, id: string, nextDueDate: string,
-): Promise<void> {
-  await updateDoc(doc(getDb(), 'recurringIncome', userId, 'items', id), { nextDueDate });
 }

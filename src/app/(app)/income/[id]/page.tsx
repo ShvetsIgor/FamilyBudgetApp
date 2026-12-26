@@ -7,6 +7,7 @@ import { Search } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/store/store';
 import { removeIncome } from '@/features/income/store/incomeSlice';
 import { deleteIncome, fetchIncomeById } from '@/features/income/services/incomeService';
+import { RecurringIncomeRepeat } from '@/features/income/components/RecurringIncomeRepeat';
 import { CategoryIcon, StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { paymentMethodIcon } from '@/shared/config/domainIcons';
 import { formatAmount } from '@/shared/utils/currency';
@@ -52,9 +53,11 @@ export default function IncomeDetailPage({ params }: { params: Promise<{ id: str
   const category = categories.find((item) => item.id === income.categoryId);
 
   async function handleDelete() {
-    if (!user || !income || !confirm(t('income.confirmDelete'))) return;
-    await deleteIncome(user.id, income);
-    dispatch(removeIncome(income.id));
+    if (!user || !income || !confirm(t(income.tags.includes('recurring') ? 'income.confirmDeleteRecurring' : 'income.confirmDelete'))) return;
+    try {
+      await deleteIncome(user.id, income);
+      dispatch(removeIncome(income.id));
+    } catch { window.alert(t('common.error')); return; }
     router.back();
   }
 
@@ -102,8 +105,10 @@ export default function IncomeDetailPage({ params }: { params: Promise<{ id: str
           value={income.privacy === 'secret' ? t('expense.secret') : t('expense.regular')}
         />
         {income.comment && <DetailRow label={t('income.comment')} value={income.comment} />}
-        {income.tags.length > 0 && <DetailRow label={t('expense.tags')} value={income.tags.join(', ')} />}
+        {income.tags.length > 0 && <DetailRow label={t('expense.tags')} value={income.tags.map((tag) => (tag === 'recurring' ? t('expense.tagRecurring') : tag)).join(', ')} />}
       </div>
+
+      <RecurringIncomeRepeat key={income.id} income={income} />
 
       <button
         onClick={handleDelete}

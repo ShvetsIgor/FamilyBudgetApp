@@ -18,8 +18,9 @@ import { extractLearnableKeyword } from '@/features/chat/parser/keywordLearning'
 import { learnKeyword } from '@/features/chat/parser/learning';
 
 import { parseChatMessage, ChatSessionChangedError } from '@/features/chat/services/parseChatMessage';
-import { deleteExpense, fetchMonthExpenses } from '@/features/expenses/services/expensesService';
+import { fetchMonthExpenses } from '@/features/expenses/services/expensesService';
 import { deleteMessage, updateMessage } from '@/features/chat/services/messagesService';
+import { undoSavedExpense } from '@/features/chat/services/undoSavedExpense';
 import { collectBotContext } from '@/features/chat/bot/context';
 import { alreadyDeletedPhrase, respondToUserMessage, saveErrorPhrase, unconfirmedSavePhrase } from '@/features/chat/bot/respond';
 import { addMessage } from '@/features/chat/services/messagesService';
@@ -822,21 +823,23 @@ export default function HomePage() {
     expenseId: string,
   ) => {
     if (!userId) return;
-    // Remove from Redux immediately
-    dispatch(removeMessage(botMsgId));
-    dispatch(removeMessage(userMsgId));
-    const expense = allExpenses.find((e) => e.id === expenseId);
-    if (expense) dispatch(removeExpense(expenseId));
-    // Delete from Firestore
+    const errorText = t('chat.undoFailed');
     try {
-      await deleteMessage(userId, botMsgId);
-      await deleteMessage(userId, userMsgId);
-      if (expense) {
-        const restored = await deleteExpense(userId, expense);
-        if (restored.recurring) dispatch(updateRecurringItem(restored.recurring));
-      }
-    } catch { /* ignore */ }
-  }, [userId, allExpenses, dispatch]);
+      const recurring = await undoSavedExpense({
+        userId, expenseId,
+        loaded: appStore.getState().expenses.list.find((e) => e.id === expenseId),
+        messageIds: [botMsgId, userMsgId],
+      });
+      if (appStore.getState().auth.user?.id !== userId) return;
+      dispatch(removeExpense(expenseId));
+      dispatch(removeMessage(botMsgId));
+      dispatch(removeMessage(userMsgId));
+      if (recurring) dispatch(updateRecurringItem(recurring));
+    } catch (err) {
+      console.error('chat undo failed', err);
+      window.alert(errorText);
+    }
+  }, [userId, appStore, dispatch, t]);
 
   const groups = groupByDay(messages);
   // Cards written before edits were carried into the chat still hold the old
@@ -940,7 +943,9 @@ export default function HomePage() {
                 : groupName ? t.cat(groupName) : catName ? t.cat(catName) : (d.title as string);
               const savedExpenseId = d.expenseId as string | undefined;
               const savedUserMsgId = d.userMsgId as string | undefined;
-              const entry = loadedEntries.get(savedExpenseId ?? (d.incomeId as string | undefined) ?? '');
+              const savedIncomeId = d.incomeId as string | undefined;
+              const entry = loadedEntries.get(savedExpenseId ?? savedIncomeId ?? '');
+              const entryPath = savedExpenseId ? `/expenses/${savedExpenseId}` : savedIncomeId ? `/income/${savedIncomeId}` : null;
               const amount = entry?.amount ?? (d.amount as number);
               const cardCurrency = entry ? getCurrencySymbol(entry.currency) : (d.currency as string);
               const undoHandler = savedExpenseId && savedUserMsgId
@@ -958,6 +963,7 @@ export default function HomePage() {
                       currency={cardCurrency}
                       isIncome={(d.isIncome as boolean | undefined) ?? false}
                       edited={d.edited === true || amount !== d.amount}
+                      onOpen={entryPath ? () => router.push(entryPath) : undefined}
                     />
                   </BotCardBubble>
                   {undoHandler && (

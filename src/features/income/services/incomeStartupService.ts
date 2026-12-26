@@ -30,6 +30,7 @@ export async function loadCurrentMonthIncomes(userId: string, onRecurringError: 
           if (!saved.exists()) queueAddIncome(tx, {
             userId, amount: current.amount, currency: current.currency, categoryId: current.categoryId,
             date: new Date(y, m - 1, d, 12), method: 'bank', privacy, tags: ['recurring'], comment: current.name,
+            recurringIncomeId: item.id,
           }, entryId);
           tx.update(ref, { nextDueDate: next });
           return true;

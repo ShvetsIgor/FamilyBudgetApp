@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { CategoryFolderPickerView } from '@/features/categories/components/CategoryFolderPickerSheet';
+import { CategoryFolderPickerSheet, CategoryFolderPickerView } from '@/features/categories/components/CategoryFolderPickerSheet';
 import type { Category } from '@/shared/types';
 
 vi.mock('@/shared/hooks/useT', () => {
@@ -72,5 +72,15 @@ describe('CategoryFolderPickerView folder editing', () => {
 
     expect(screen.getByLabelText('categories.pickerAria.back')).toBeInTheDocument();
     expect(screen.queryByLabelText('categories.pickerAria.editFolder')).toBeNull();
+  });
+});
+
+describe('CategoryFolderPickerSheet search', () => {
+  it('does not take focus on a phone, so the keyboard stays closed over the tiles', () => {
+    render(
+      <CategoryFolderPickerSheet open onClose={() => {}} title="Pick" mode="single"
+        folders={[folder]} categories={[catInFolder]} onSelectCategory={() => {}} />,
+    );
+    expect(document.activeElement).not.toBe(screen.getByPlaceholderText('categories.search'));
   });
 });

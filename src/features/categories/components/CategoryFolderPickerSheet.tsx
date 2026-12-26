@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Check, ChevronLeft, Pencil, Plus, Search, X } from 'lucide-react';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
+import { useIsDesktop } from '@/shared/hooks/useIsDesktop';
 import { useT } from '@/shared/hooks/useT';
 import { cn } from '@/shared/utils/cn';
 import type { Category } from '@/shared/types';
@@ -30,6 +31,8 @@ interface CategoryFolderPickerViewProps {
   categories: Category[];
   selectedCategoryIds?: string[];
   suggestedCategoryIds?: string[];
+  /** Heading of the suggested block when it is not about a merchant. */
+  suggestedTitle?: string;
   initialFolderId?: string | null;
   accentColor?: string;
   onSelectCategory: (category: Category, folder?: CategoryPickerFolder | null) => void;
@@ -84,6 +87,7 @@ export function CategoryFolderPickerView({
   categories,
   selectedCategoryIds = [],
   suggestedCategoryIds = [],
+  suggestedTitle,
   initialFolderId = null,
   accentColor = FALLBACK_COLOR,
   onSelectCategory,
@@ -96,6 +100,7 @@ export function CategoryFolderPickerView({
   variant = 'inline',
 }: CategoryFolderPickerViewProps) {
   const t = useT();
+  const isDesktop = useIsDesktop();
   const [query, setQuery] = useState('');
   const [openedFolderId, setOpenedFolderId] = useState<string | null>(initialFolderId);
 
@@ -239,7 +244,8 @@ export function CategoryFolderPickerView({
           <div className="flex min-h-[44px] items-center gap-2 rounded-2xl border border-border bg-card px-3">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
             <input
-              autoFocus={variant === 'sheet'}
+              // On a phone the keyboard would cover the tiles the sheet was opened for
+              autoFocus={variant === 'sheet' && isDesktop}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('categories.search')}
@@ -286,7 +292,7 @@ export function CategoryFolderPickerView({
             <div className="space-y-6">
               {suggestedCats.length > 0 && (
                 <section>
-                  <SectionTitle color={accentColor}>{merchantLabel ? t('categories.picker.forMerchant', { merchant: merchantLabel }) : t('categories.picker.suggested')}</SectionTitle>
+                  <SectionTitle color={accentColor}>{merchantLabel ? t('categories.picker.forMerchant', { merchant: merchantLabel }) : suggestedTitle ?? t('categories.picker.suggested')}</SectionTitle>
                   <CategoryGrid
                     cats={suggestedCats}
                     selectedIds={selectedIds}

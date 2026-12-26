@@ -460,6 +460,7 @@
       "merchantHint": "For {merchant}: familiar categories higher",
       "emptyFolder": "No categories in this folder yet",
       "suggested": "Suggested",
+      "frequent": "Most used",
       "forMerchant": "For {merchant}",
       "folders": "Folders",
       "createFolder": "Create folder",

@@ -11,7 +11,7 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/
 import { doc, setDoc, Timestamp } from 'firebase/firestore';
 import {
   E2E_PROJECT_ID, AUTH_EMULATOR, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT,
-  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY,
+  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY,
 } from './constants';
 
 async function createAuthUser(email: string, password: string): Promise<string> {
@@ -38,6 +38,7 @@ export interface SeededUsers {
   graceUid: string;
   heidiUid: string;
   ivyUid: string;
+  judyUid: string;
 }
 
 function profile(uid: string, name: string, email: string, extra: Record<string, unknown> = {}) {
@@ -60,6 +61,7 @@ export async function seedEmulators(): Promise<SeededUsers> {
   const graceUid = await createAuthUser(GRACE.email, PASSWORD);
   const heidiUid = await createAuthUser(HEIDI.email, PASSWORD);
   const ivyUid = await createAuthUser(IVY.email, PASSWORD);
+  const judyUid = await createAuthUser(JUDY.email, PASSWORD);
 
   const testEnv: RulesTestEnvironment = await initializeTestEnvironment({
     projectId: E2E_PROJECT_ID,
@@ -137,6 +139,22 @@ export async function seedEmulators(): Promise<SeededUsers> {
         userId: erinUid, amount: i * 10, currency: 'ILS', categoryId: `erin-cat-${i}`,
         date: Timestamp.now(), paymentMethod: 'card', tags: [], privacy: 'regular', splits: [],
         isRecurring: false, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+      });
+    }
+
+    // Judy: coffee three times, then books once and later; «Art» comes first in the list
+    await setDoc(doc(db, 'users', judyUid), profile(judyUid, JUDY.name, JUDY.email));
+    for (const [order, name] of ['Art', 'Books', 'Coffee'].entries()) {
+      await setDoc(doc(db, 'categories', judyUid, 'expense', `judy-${name}`), {
+        userId: judyUid, name, icon: 'box', color: '#8AA9D6', type: 'expense', order, isPrivate: false,
+      });
+    }
+    for (const [i, name] of ['Coffee', 'Coffee', 'Coffee', 'Books'].entries()) {
+      const at = Timestamp.fromMillis(Date.now() - (4 - i) * 1000);
+      await setDoc(doc(db, 'expenses', judyUid, 'items', `judy-${i}`), {
+        userId: judyUid, amount: 10, currency: 'ILS', categoryId: `judy-${name}`,
+        date: at, paymentMethod: 'card', tags: [], privacy: 'regular', splits: [],
+        isRecurring: false, createdAt: at, updatedAt: at,
       });
     }
 
@@ -233,5 +251,5 @@ export async function seedEmulators(): Promise<SeededUsers> {
   });
 
   await testEnv.cleanup();
-  return { aliceUid, bobUid, carolUid, daveUid, erinUid, frankUid, graceUid, heidiUid, ivyUid };
+  return { aliceUid, bobUid, carolUid, daveUid, erinUid, frankUid, graceUid, heidiUid, ivyUid, judyUid };
 }

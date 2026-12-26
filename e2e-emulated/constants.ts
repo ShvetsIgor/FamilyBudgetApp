@@ -26,3 +26,5 @@ export const GRACE = { email: 'grace@e2e.test', name: 'Grace' };
 export const HEIDI = { email: 'heidi@e2e.test', name: 'Heidi' };
 /** Eight bills due, one goal and one purchase: the bills must not bury the purchase. */
 export const IVY = { email: 'ivy@e2e.test', name: 'Ivy' };
+/** Three small purchases in one category, then a later one in another: the form must offer the first. */
+export const JUDY = { email: 'judy@e2e.test', name: 'Judy' };

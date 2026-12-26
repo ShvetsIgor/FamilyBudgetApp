@@ -8,9 +8,11 @@ import { getDateFnsLocale } from '@/shared/utils/dateLocale';
 import { useAppSelector, useAppDispatch } from '@/store/store';
 import { removeMessage as removeChatMessage } from '@/features/chat/store/chatSlice';
 import { MiniCalendar, toDateInput } from '@/shared/components/MiniCalendar';
-import { prependExpense, updateExpense as updateExpenseAction } from '@/features/expenses/store/expensesSlice';
-import { addExpense, updateExpense } from '@/features/expenses/services/expensesService';
+import { mergeExpenses, prependExpense, updateExpense as updateExpenseAction } from '@/features/expenses/store/expensesSlice';
+import { addExpense, fetchMonthExpenses, updateExpense } from '@/features/expenses/services/expensesService';
 import { resolveExpensePrivacy } from '@/features/expenses/utils/expensePrivacy';
+import { mostUsedCategoryIds } from '@/features/expenses/utils/categoryFrequency';
+import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import { CategoryIcon, StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { getCurrencySymbol, parseLocalDate } from '@/shared/utils/currency';
 import { cn } from '@/shared/utils/cn';
@@ -95,6 +97,8 @@ export function FastExpenseEntry({
   const language = useAppSelector((s) => s.ui.language);
   const allCats = useAppSelector((s) => s.categories.expense);
   const memory = useAppSelector((s) => s.suggestionMemory);
+  const loadedExpenses = useAppSelector((s) => s.expenses.list);
+  const expensesStatus = useAppSelector((s) => s.expenses.status);
   const { groups: folderGroups, getCatsInGroup } = useCategoryGroups('expense');
   const t = useT();
   const symbol = getCurrencySymbol(currency);
@@ -190,6 +194,9 @@ export function FastExpenseEntry({
     // Rows carried over from a receipt are the point of opening: don't cover them with the picker
     fromChat && initialMode === 'split' && !initialSplits?.length ? 'split' : null,
   );
+  // Once the user types or opens the picker, a late month load must not swap the category
+  const touchedRef = useRef(categorySheetMode !== null);
+  const defaultSetRef = useRef(false);
   const [newCategoryFolderId, setNewCategoryFolderId] = useState<string | null>(null);
   const [returnToCategorySheetMode, setReturnToCategorySheetMode] = useState<EntryMode | null>(null);
 
@@ -215,6 +222,28 @@ export function FastExpenseEntry({
     ),
     [draft.suggestedCategories],
   );
+  /** This month's categories by number of purchases; before the first one, by all saves on this device. */
+  const frequentCatIds = useMemo(() => {
+    const active = new Set(activeExpCats.map((c) => c.id));
+    const thisMonth = mostUsedCategoryIds(loadedExpenses, toLocalMonthKey(new Date())).filter((id) => active.has(id));
+    if (thisMonth.length > 0) return thisMonth;
+    return [...memory.recents]
+      .sort((a, b) => b.count - a.count || b.lastUsed.localeCompare(a.lastUsed))
+      .map((usage) => usage.categoryId)
+      .filter((id) => active.has(id));
+  }, [loadedExpenses, memory.recents, activeExpCats]);
+
+  // Opened directly (app shortcut, refresh) nothing has loaded the month yet
+  const userId = user?.id;
+  useEffect(() => {
+    if (isEdit || !userId || expensesStatus !== 'idle') return;
+    let stale = false;
+    fetchMonthExpenses(userId, toLocalMonthKey(new Date()))
+      .then((list) => { if (!stale) dispatch(mergeExpenses(list)); })
+      .catch(() => { /* the form works without it: the default comes from the device's memory */ });
+    return () => { stale = true; };
+  }, [isEdit, userId, expensesStatus, dispatch]);
+
   const historyCategoryIds = useMemo(() => {
     const ids = new Set<string>();
     for (const id of suggestedCatIds) ids.add(id);
@@ -326,18 +355,21 @@ export function FastExpenseEntry({
     // here would fix an empty preselect in place, and the save would then
     // demand a category the form was supposed to have chosen. Wait instead.
     if (activeExpCats.length === 0) return;
-    entryContextRef.current = entryContextKey;
+    // Until the month is loaded the default is provisional
+    const monthLoaded = expensesStatus === 'ready';
+    if (monthLoaded || touchedRef.current) entryContextRef.current = entryContextKey;
+    if (touchedRef.current && defaultSetRef.current) return;
+    defaultSetRef.current = true;
 
     const mainId = mainCatSuggestion && activeExpCats.some((c) => c.id === mainCatSuggestion.categoryId)
       ? mainCatSuggestion.categoryId
       : '';
-    // Fall back to the most recently used category, not the first in list —
-    // a blind "amount → save" should land in the user's usual category
-    const recentId = suggestedCatIds.find((id) => activeExpCats.some((c) => c.id === id)) ?? '';
-    setSelectedCatId(mainId || recentId || activeExpCats[0]?.id || '');
-  }, [initialExpense, initialStore, initialFolderId, fromChat, mainCatSuggestion, suggestedCatIds, activeExpCats, getCatsInGroup]);
+    // A blind "amount → save" should land in the category used most this month
+    setSelectedCatId(mainId || frequentCatIds[0] || activeExpCats[0]?.id || '');
+  }, [initialExpense, initialStore, initialFolderId, fromChat, mainCatSuggestion, frequentCatIds, expensesStatus, activeExpCats, getCatsInGroup]);
 
   function tap(key: NumKey) {
+    touchedRef.current = true;
     if (editing === 'total') {
       setTotal((cur) => applyKey(cur, String(key)));
     } else {
@@ -387,6 +419,11 @@ export function FastExpenseEntry({
     changeCategory(cat, folder);
     setCategorySheetMode(null);
     openAmountEditor('total');
+  }
+
+  function openCategorySheet(mode: EntryMode) {
+    touchedRef.current = true;
+    setCategorySheetMode(mode);
   }
 
   function openCreateCategory(folderId: string | null) {
@@ -663,7 +700,7 @@ export function FastExpenseEntry({
         {entryMode === 'single' ? (
           <button
             type="button"
-            onClick={() => setCategorySheetMode('single')}
+            onClick={() => openCategorySheet('single')}
             className="bg-card rounded-[16px] p-3 flex items-center gap-3 shrink-0 text-left"
             style={{
               boxShadow: '0 1px 3px rgba(61,44,31,.06)',
@@ -749,7 +786,7 @@ export function FastExpenseEntry({
 
             <button
               type="button"
-              onClick={() => setCategorySheetMode('split')}
+              onClick={() => openCategorySheet('split')}
               className="flex-1 rounded-[14px] py-2.5 flex items-center justify-center gap-1.5 text-sm font-extrabold transition-all border-2 border-dashed"
               style={{ borderColor: catColor + '77', color: catColor, background: 'transparent' }}
             >
@@ -889,8 +926,10 @@ export function FastExpenseEntry({
       folders={topFolders}
       categories={activeExpCats}
       selectedCategoryIds={selectedCategoryIdsForSheet}
-      suggestedCategoryIds={Array.from(historyCategoryIds)}
-      initialFolderId={activeFolderId}
+      suggestedCategoryIds={initialStore ? Array.from(historyCategoryIds) : frequentCatIds.slice(0, 8)}
+      suggestedTitle={initialStore ? undefined : t('categories.picker.frequent')}
+      // Changing a chosen category starts from the top, where the frequent ones are
+      initialFolderId={categorySheetMode === 'single' && selectedCatId ? null : activeFolderId}
       accentColor={catColor}
       onClose={() => setCategorySheetMode(null)}
       onSelectCategory={handleCategorySheetSelect}

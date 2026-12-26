@@ -463,6 +463,7 @@
       "merchantHint": "Для {merchant}: знакомые категории выше",
       "emptyFolder": "В этой папке пока нет категорий",
       "suggested": "Подходящие",
+      "frequent": "Частые",
       "forMerchant": "Для {merchant}",
       "folders": "Папки",
       "createFolder": "Создать папку",

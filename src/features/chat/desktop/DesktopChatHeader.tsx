@@ -1,30 +1,17 @@
 'use client';
 import { useT } from '@/shared/hooks/useT';
 import { Search, Trash2 } from 'lucide-react';
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { useChatTokens } from '@/features/chat/styles/useChatTokens';
 import { CommandPalette } from './CommandPalette';
-import { useAppDispatch, useAppSelector } from '@/store/store';
-import { clearAllMessages } from '@/features/chat/services/messagesService';
-import { setMessages } from '@/features/chat/store/chatSlice';
+import { useClearChat } from '@/features/chat/hooks/useClearChat';
 
 export function DesktopChatHeader() {
   const t = useT();
   const C = useChatTokens();
   const [cmdOpen, setCmdOpen] = useState(false);
-  const userId = useAppSelector((s) => s.auth.user?.id);
-  const dispatch = useAppDispatch();
-
-  const handleClearChat = useCallback(async () => {
-    if (!userId) return;
-    if (!window.confirm(t('chat.confirmClearChat'))) return;
-    try {
-      await clearAllMessages(userId);
-    } finally {
-      dispatch(setMessages([]));
-    }
-  }, [userId, dispatch, t]);
+  const handleClearChat = useClearChat();
 
   return (
     <>
@@ -49,7 +36,7 @@ export function DesktopChatHeader() {
 
         {/* Clear chat */}
         <button
-          onClick={handleClearChat}
+          onClick={() => void handleClearChat()}
           className="h-9 w-9 rounded-xl flex items-center justify-center transition-colors hover:bg-black/5"
           style={{ color: C.sub }}
           title={t('chat.clearChat')}

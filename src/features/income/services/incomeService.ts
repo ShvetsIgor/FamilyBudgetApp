@@ -19,6 +19,7 @@ import {
 } from 'firebase/firestore';
 import { readEntryPrivacy } from '@/shared/services/entryPrivacy';
 import { getDb } from '@/shared/lib/firebase';
+import { prepareSavedCardEdits, type CardDisplay } from '@/features/chat/services/savedCardSync';
 import { queueLinkedChatMessageDeletes } from '@/features/expenses/services/expensesService';
 import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import type { SerializableIncome, Currency, Privacy } from '@/shared/types';
@@ -119,6 +120,8 @@ export interface AddIncomeInput {
 export interface UpdateIncomeInput extends AddIncomeInput {
   id: string;
   previous: SerializableIncome;
+  /** How the chat card should show the edited entry. */
+  cardDisplay?: CardDisplay;
 }
 
 export interface IncomeStatsDelta {
@@ -201,19 +204,23 @@ export async function addIncome(input: AddIncomeInput): Promise<SerializableInco
 
 export async function updateIncome(input: UpdateIncomeInput): Promise<SerializableIncome> {
   if (!Number.isFinite(input.amount) || input.amount <= 0 || !input.categoryId || Number.isNaN(input.date.getTime())) throw new Error('invalid-income');
-  const { userId, id, previous: _previous, operationId: _operationId, date, ...rest } = input;
+  const { userId, id, previous: _previous, operationId: _operationId, cardDisplay, date, ...rest } = input;
+  const messages = await getDocs(query(collection(getDb(), 'messages', userId, 'items'), where('incomeId', '==', id)));
   return runTransaction(getDb(), async tx => {
     const ref = doc(getDb(), 'incomes', userId, 'items', id);
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('income-not-found');
     const previous = toSerializable(snap.id, snap.data());
     const privacy = await readEntryPrivacy(tx, userId, 'income', [input.categoryId], previous.privacy === 'secret' ? 'secret' : input.privacy, true);
+    const editCards = await prepareSavedCardEdits(tx, messages.docs.map(d => d.ref));
     const data = Object.fromEntries(Object.entries({ ...rest, userId, privacy,
       comment: input.comment ?? deleteField(), date: Timestamp.fromDate(date), updatedAt: serverTimestamp(),
     }).filter(([,v]) => v !== undefined));
     tx.update(ref, data);
     for (const delta of buildIncomeStatsDeltas(previous, input)) queueMonthlyIncomeUpdate(tx, userId, delta);
-    return { ...previous, ...rest, userId, id, privacy, date: date.toISOString(), updatedAt: new Date().toISOString() };
+    const updated = { ...previous, ...rest, userId, id, privacy, date: date.toISOString(), updatedAt: new Date().toISOString() };
+    editCards(previous, updated, cardDisplay);
+    return updated;
   });
 }
 

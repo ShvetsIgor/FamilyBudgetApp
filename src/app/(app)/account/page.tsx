@@ -7,6 +7,8 @@ import { setDarkMode, setTheme, setCurrency, setLanguage, setWeekStart, type Wee
 import { signOut, hasPasswordProvider } from '@/features/auth/services/authService';
 import { ChangePasswordSheet } from '@/features/auth/components/ChangePasswordSheet';
 import { DeleteAccountSheet } from '@/features/account/DeleteAccountSheet';
+import { DataCard } from '@/features/account/DataCard';
+import { VerifyEmailBanner } from '@/features/auth/components/VerifyEmailBanner';
 import { ShortcutTokens } from '@/features/shortcuts/components/ShortcutTokens';
 import { KeyRound } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
@@ -22,6 +24,7 @@ import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 import type { Currency, Language, Theme } from '@/shared/types';
 import { cn } from '@/shared/utils/cn';
 import { useT } from '@/shared/hooks/useT';
+import { useIsDesktop } from '@/shared/hooks/useIsDesktop';
 import { fetchMonthExpenses } from '@/features/expenses/services/expensesService';
 import { getCurrencySymbol } from '@/shared/utils/currency';
 import { getNotificationPermission, requestNotificationPermission } from '@/shared/hooks/useNotifications';
@@ -32,13 +35,6 @@ import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { buildMemberColorMap, MEMBER_PALETTE } from '@/features/family/utils/memberColors';
 import { exportAllDataJson } from '@/features/debug/services/exportAllDataService';
 import { budgetExportSheets, expensesToCsv, incomeTocsv, downloadCsv, downloadXlsx } from '@/shared/utils/exportCsv';
-import { resetUserDataExceptCategories } from '@/features/debug/services/resetUserDataService';
-import { setExpenses } from '@/features/expenses/store/expensesSlice';
-import { setIncome } from '@/features/income/store/incomeSlice';
-import { setGoals } from '@/features/savings/store/savingsSlice';
-import { setRecurring } from '@/features/recurring/store/recurringSlice';
-import { setMessages } from '@/features/chat/store/chatSlice';
-import { clearMemory } from '@/features/expenses/store/suggestionMemorySlice';
 
 const CURRENCIES: { value: Currency; label: string }[] = [
   { value: 'ILS', label: '₪ ILS' },
@@ -76,6 +72,7 @@ export default function AccountPage() {
   const [nameInput, setNameInput] = useState(user?.name ?? '');
   const [nameSaving, setNameSaving] = useState(false);
   const t = useT();
+  const isDesktop = useIsDesktop();
   const dfLocale = useDateFnsLocale();
 
   const [notifPermission, setNotifPermission] = useState<string>(() => getNotificationPermission());
@@ -92,9 +89,6 @@ export default function AccountPage() {
   const [familyLoading, setFamilyLoading] = useState(false);
   const [familyError, setFamilyError] = useState('');
   const [inviteSent, setInviteSent] = useState(false);
-
-  const [resetting, setResetting] = useState(false);
-  const [resetDone, setResetDone] = useState(false);
 
   if (!user) return null;
 
@@ -180,27 +174,6 @@ export default function AccountPage() {
     if (!confirm(t('account.confirmLogout'))) return;
     setSigningOut(true);
     await signOut();
-  }
-
-  async function handleResetEverything() {
-    if (!user) return;
-    const ok = confirm(
-      t('account.confirmResetData')
-    );
-    if (!ok) return;
-    setResetting(true); setResetDone(false);
-    try {
-      await resetUserDataExceptCategories(user.id);
-      dispatch(setExpenses([]));
-      dispatch(setIncome([]));
-      dispatch(setGoals([]));
-      dispatch(setRecurring([]));
-      dispatch(setMessages([]));
-      dispatch(clearMemory());
-      setResetDone(true);
-    } finally {
-      setResetting(false);
-    }
   }
 
   async function handleCreateFamily() {
@@ -494,14 +467,6 @@ export default function AccountPage() {
 
   const quickLinks = (
     <div className="rounded-2xl border border-border bg-card divide-y divide-border overflow-hidden">
-      <Link href="/savings" className="flex items-center justify-between px-4 py-3.5 hover:bg-muted/50 transition-colors">
-        <span className="text-sm font-medium">{t('account.savingsGoals')}</span>
-        <span className="text-muted-foreground text-sm">→</span>
-      </Link>
-      <Link href="/recurring" className="flex items-center justify-between px-4 py-3.5 hover:bg-muted/50 transition-colors">
-        <span className="text-sm font-medium">{t('account.recurringPayments')}</span>
-        <span className="text-muted-foreground text-sm">→</span>
-      </Link>
       <Link href="/categories" className="flex items-center justify-between px-4 py-3.5 hover:bg-muted/50 transition-colors">
         <span className="text-sm font-medium">{t('account.categories')}</span>
         <span className="text-muted-foreground text-sm">→</span>
@@ -595,27 +560,6 @@ export default function AccountPage() {
     </>
   );
 
-  const debugBlock = (
-    <div className="rounded-2xl border border-border bg-card p-4 flex flex-col gap-3">
-      <div>
-        <p className="text-xs text-muted-foreground">{t('account.debug')}</p>
-        <p className="text-xs text-muted-foreground/70 mt-1">
-          {t('account.resetHint')}
-        </p>
-      </div>
-      {resetDone && (
-        <p className="text-xs text-emerald-600 dark:text-emerald-400">{t('account.resetDone')}</p>
-      )}
-      <button
-        onClick={handleResetEverything}
-        disabled={resetting}
-        className="rounded-xl border border-destructive/40 bg-destructive/5 py-2.5 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
-      >
-        {resetting ? t('account.resetClearing') : t('account.resetButton')}
-      </button>
-    </div>
-  );
-
   const mobileRow = (icon: React.ReactNode, bg: string, title: string, sub?: string, right?: React.ReactNode, onClick?: () => void) => (
     <div onClick={onClick} className={cn('flex items-center gap-3 px-4 py-3.5', onClick && 'cursor-pointer active:bg-muted/50 transition-colors')}>
       <div className="h-10 w-10 rounded-[14px] flex items-center justify-center text-[18px] shrink-0" style={{ background: bg }}>{icon}</div>
@@ -658,32 +602,21 @@ export default function AccountPage() {
 
   return (
     <>
-      {/* ── MOBILE layout ── */}
-      <div className="lg:hidden flex flex-col gap-4 px-[22px] pt-4 pb-28">
-        {/* Architectural header */}
-        <div className="pb-4 pt-4 -mt-4 mx-[-22px] px-[22px]" style={{ borderBottom: '2px solid hsl(var(--foreground))', background: 'hsl(var(--card))' }}>
-          <p style={{ fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'hsl(var(--muted-foreground))', marginBottom: 8 }}>
-            {t('account.title')}
-          </p>
-          <div style={{ fontSize: 36, fontWeight: 900, letterSpacing: '-0.04em', lineHeight: 1 }}>
-            {user.name}
-          </div>
-        </div>
-
+      {/* One layout at a time: both used to mount, so every card here ran twice */}
+      {!isDesktop ? (
+      <div className="flex flex-col gap-4 px-[22px] pt-4 pb-28">
         {/* Profile card */}
         {profileCard}
-        <Link href="/privacy" className="text-sm underline">{language === 'ru' ? 'Приватность, поддержка и удаление аккаунта' : 'Privacy, support and account deletion'}</Link>
 
         {/* Family */}
         {mobileLabel(t('account.family'))}
+        <VerifyEmailBanner />
         {familyBlock}
 
         {/* Budget section */}
         {mobileLabel(t('common.budget'))}
         {mobileCard(<>
           <Link href="/categories">{mobileRow(<StickerIcon icon="box" color="#E07A5F" className="h-6 w-6" />, '#F2CC8F22', t('account.categories'))}</Link>
-          <Link href="/recurring">{mobileRow(<StickerIcon icon="receipt" color="#8AA9D6" className="h-6 w-6" />, '#8AA9D622', t('account.recurringPayments'))}</Link>
-          <Link href="/savings">{mobileRow(<StickerIcon icon="coin" color="#81B29A" className="h-6 w-6" />, '#81B29A22', t('account.savingsGoals'))}</Link>
         </>)}
 
         {mobileLabel(t('account.appearance'))}
@@ -755,34 +688,23 @@ export default function AccountPage() {
               </button>
             )}
           </div>
-          {/* Export */}
-          <div className="flex items-center gap-3 px-4 py-3.5">
-            <div className="h-10 w-10 rounded-[14px] flex items-center justify-center text-[18px] shrink-0" style={{ background: '#A8B89C22' }}>📤</div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-foreground">{t('export.title')}</p>
-              <p className="text-xs font-semibold text-muted-foreground mt-0.5">{exportMonth}</p>
-            </div>
-          </div>
         </>)}
 
-        {/* Export controls */}
+        {mobileLabel(t('account.data.title'))}
         {exportBlock}
-
-        {/* Debug */}
-        {mobileLabel(t('account.debug'))}
-        {debugBlock}
+        <DataCard />
 
         {/* Account security */}
         {mobileLabel(t('account.password.row'))}
         {mobileCard(passwordRow)}
         <ShortcutTokens key={user.id} uid={user.id} />
+        <Link href="/privacy" className="text-sm underline">{language === 'ru' ? 'Приватность, поддержка и удаление аккаунта' : 'Privacy, support and account deletion'}</Link>
 
         {/* Sign out */}
         {signOutBtn}
       </div>
-
-      {/* ── DESKTOP layout — 2 columns ── */}
-      <div className="hidden lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start pb-8">
+      ) : (
+      <div className="grid grid-cols-2 items-start gap-6 pb-8">
         {/* Left: profile + family */}
         <div className="flex flex-col gap-4">
           <div className="pb-4" style={{ borderBottom: '2px solid hsl(var(--foreground))', background: 'hsl(var(--card))' }}>
@@ -795,6 +717,7 @@ export default function AccountPage() {
           </div>
           {profileCard}
         <Link href="/privacy" className="text-sm underline">{language === 'ru' ? 'Приватность, поддержка и удаление аккаунта' : 'Privacy, support and account deletion'}</Link>
+          <VerifyEmailBanner />
           {familyBlock}
           {exportBlock}
         </div>
@@ -806,10 +729,11 @@ export default function AccountPage() {
           {quickLinks}
           <div className="fb-card overflow-hidden">{passwordRow}</div>
           <ShortcutTokens key={user.id} uid={user.id} />
-          {debugBlock}
+          <DataCard />
           {signOutBtn}
         </div>
       </div>
+      )}
 
       {deleteOpen && <DeleteAccountSheet onClose={() => setDeleteOpen(false)} />}
       {passwordOpen && canChangePassword && (

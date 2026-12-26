@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useT } from '@/shared/hooks/useT';
 import { cn } from '@/shared/utils/cn';
-import { PLAN_ROUTES } from './PlanTabs';
+import { PLAN_ROUTES, TRANSACTION_ROUTES, inRoutes } from './SectionTabs';
 
 interface MobileBottomNavProps {
   onMore: () => void;
@@ -21,13 +21,16 @@ export function MobileBottomNav({ onMore }: MobileBottomNavProps) {
   const router = useRouter();
   const t = useT();
 
-  const isExpenses = pathname.startsWith('/expenses') && pathname !== '/expenses/new';
-  const isPlan = PLAN_ROUTES.some((route) => pathname.startsWith(route));
+  const isAdding = pathname === '/expenses/new' || pathname === '/income/new';
+  const isTransactions = inRoutes(pathname, TRANSACTION_ROUTES) && !isAdding;
+  const isPlan = inRoutes(pathname, PLAN_ROUTES);
+  // One Add button: it adds what the current list holds
+  const addsIncome = inRoutes(pathname, ['/income']);
 
   const items = [
     { key: 'chat', icon: MessageCircle, label: t('nav.chat'), href: '/home', active: pathname === '/home' },
-    { key: 'expenses', icon: ReceiptText, label: t('nav.transactions'), href: '/expenses', active: isExpenses },
-    { key: 'add', icon: PlusCircle, label: t('nav.add'), href: '/expenses/new', active: false },
+    { key: 'expenses', icon: ReceiptText, label: t('nav.transactions'), href: '/expenses', active: isTransactions },
+    { key: 'add', icon: PlusCircle, label: t('nav.add'), href: addsIncome ? '/income/new' : '/expenses/new', active: false },
     { key: 'plan', icon: WalletCards, label: t('nav.plan'), href: '/budget', active: isPlan },
   ];
 
@@ -56,7 +59,7 @@ export function MobileBottomNav({ onMore }: MobileBottomNavProps) {
             type="button"
             onClick={() => router.push(href)}
             className={itemClass(false)}
-            aria-label={t('topbar.addTransaction')}
+            aria-label={t(addsIncome ? 'income.add' : 'topbar.addTransaction')}
           >
             <Icon className="h-[25px] w-[25px]" strokeWidth={1.9} />
             <span className="truncate">{label}</span>

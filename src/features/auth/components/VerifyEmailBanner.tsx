@@ -6,6 +6,7 @@ import { setEmailVerified } from '@/features/auth/store/authSlice';
 import { refreshEmailVerification, sendVerificationEmail } from '@/features/auth/services/authService';
 import { useT } from '@/shared/hooks/useT';
 
+/** Lives in Settings → Family: verification matters only for invitations. */
 export function VerifyEmailBanner() {
   const { user, emailVerified } = useAppSelector((s) => s.auth);
   const dispatch = useAppDispatch();
@@ -30,7 +31,7 @@ export function VerifyEmailBanner() {
     finally { setBusy(false); }
   }
 
-  return <section className="mx-4 mt-3 rounded-xl border border-border bg-card p-4 text-sm" aria-label={t('auth.verifyTitle')}>
+  return <section className="rounded-2xl border border-border bg-card p-4 text-sm" aria-label={t('auth.verifyTitle')}>
     <p className="font-semibold">{t('auth.verifyTitle')}</p>
     <p className="mt-1 text-muted-foreground">{t('auth.verifyDescription')}</p>
     <div className="mt-2 flex flex-wrap gap-2">

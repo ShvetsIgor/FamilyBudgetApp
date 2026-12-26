@@ -38,12 +38,16 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
   const currency = initialIncome?.currency ?? profileCurrency;
   const allCats = useAppSelector((s) => s.categories.income);
   const displayCats = useAppSelector((s) => selectAllActiveCategories(s, 'income'));
+  const language = useAppSelector((s) => s.ui.language);
   const t = useT();
   const dfLocale = useDateFnsLocale();
   const symbol = getCurrencySymbol(currency);
 
   const [amount, setAmount] = useState(initialIncome ? String(initialIncome.amount) : '0');
-  const [categoryId, setCategoryId] = useState(initialIncome?.categoryId ?? displayCats[0]?.id ?? '');
+  // Derived, not seeded: opened from an app shortcut, the form mounts before
+  // the categories have loaded.
+  const [chosenCategoryId, setCategoryId] = useState(initialIncome?.categoryId ?? '');
+  const categoryId = chosenCategoryId || (displayCats[0]?.id ?? '');
   const [method, setMethod] = useState<Method>((initialIncome?.method as Method) ?? 'bank');
   const [comment, setComment] = useState(initialIncome?.comment ?? '');
   const [showComment, setShowComment] = useState(!!initialIncome?.comment);
@@ -107,6 +111,7 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
           comment: normalizeName(comment) || undefined,
           tags: initialIncome.tags,
           previous: initialIncome,
+          cardDisplay: { language, category },
         });
         dispatch(updateIncome(updated));
         goBack();

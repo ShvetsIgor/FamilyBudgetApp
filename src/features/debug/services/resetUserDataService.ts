@@ -1,4 +1,4 @@
-import { collection, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, getDocsFromServer, writeBatch } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
 import { clearStoreProfiles } from '@/features/chat/services/storeProfilesService';
 import { clearLearnedKeywords } from '@/features/chat/parser/learning';
@@ -16,7 +16,9 @@ const SUBCOLLECTIONS: Array<[string, string]> = [
 ];
 
 async function wipeSubcollection(userId: string, top: string, sub: string): Promise<void> {
-  const snap = await getDocs(collection(getDb(), top, userId, sub));
+  // From the server: offline, the cache lists only what this device has seen,
+  // and the wipe would report success with the rest still there
+  const snap = await getDocsFromServer(collection(getDb(), top, userId, sub));
   if (snap.empty) return;
 
   // Firestore batch hard cap is 500 ops

@@ -5,7 +5,7 @@ import { doc, setDoc, getDoc, getDocs, updateDoc, collection, Timestamp, type Fi
 const current = vi.hoisted(() => ({ db: null as Firestore | null }));
 vi.mock('@/shared/lib/firebase', () => ({ getDb: () => current.db }));
 import { addExpense, updateExpense, deleteExpense, restoreExpense } from '@/features/expenses/services/expensesService';
-import { addIncome, deleteIncome } from '@/features/income/services/incomeService';
+import { addIncome, deleteIncome, updateIncome } from '@/features/income/services/incomeService';
 import { loadCurrentMonthIncomes } from '@/features/income/services/incomeStartupService';
 import { addRecurringWithFirstOccurrence, payRecurringOccurrence } from '@/features/recurring/services/recurringService';
 import { addGoal, fetchGoalById } from '@/features/savings/services/savingsService';
@@ -125,4 +125,26 @@ it('a template without category is refused instead of advancing without an expen
   await expect(payRecurringOccurrence('alice',{...recurring,categoryId:''})).rejects.toThrow('recurring-category-required');
   const saved = await getDoc(doc(current.db!,'recurringPayments','alice','items',recurring.id));
   expect(toLocalDateKey((saved.data()!.nextDueDate as Timestamp).toDate())).toBe(toLocalDateKey(recurring.nextDueDate));
+});
+
+it('editing an income or expense rewrites its chat card in the same transaction', async () => {
+  const messages = collection(current.db!, 'messages', 'alice', 'items');
+  const card = (link: object) => ({ userId: 'alice', senderId: 'bot', kind: 'bot', status: 'saved', text: 'old', createdAt: Timestamp.now(), ...link,
+    card: { kind: 'saved', data: { icon: 'cash', color: '#fff', title: 'Salary', amount: 100, currency: '₪', ...link } } });
+  const income = await addIncome({ ...base, method: 'bank' });
+  const expense = await addExpense(base);
+  await setDoc(doc(messages, 'income-card'), card({ incomeId: income.id }));
+  await setDoc(doc(messages, 'expense-card'), card({ expenseId: expense.id }));
+  await setDoc(doc(messages, 'user-text'), { userId: 'alice', kind: 'user', status: 'saved', text: '+100', incomeId: income.id, createdAt: Timestamp.now() });
+
+  const updated = await updateIncome({ ...base, method: 'bank', id: income.id, amount: 250, previous: income, cardDisplay: { language: 'en', category } });
+  await updateExpense({ ...base, id: expense.id, amount: 175, previousExpense: expense });
+
+  expect((await getDoc(doc(messages, 'income-card'))).data()?.card.data).toMatchObject({ amount: 250, edited: true });
+  expect((await getDoc(doc(messages, 'expense-card'))).data()?.card.data).toMatchObject({ amount: 175, edited: true });
+  expect((await getDoc(doc(messages, 'user-text'))).data()?.text).toBe('+100');
+  expect((await stats()).data()).toMatchObject({ totalIncome: 250, totalExpenses: 175 });
+  // Display hints are for the card only, never part of the money record
+  expect(updated).not.toHaveProperty('cardDisplay');
+  expect((await getDoc(doc(current.db!, 'incomes', 'alice', 'items', income.id))).data()).not.toHaveProperty('cardDisplay');
 });

@@ -16,6 +16,7 @@ import { getCurrencySymbol, parseLocalDate } from '@/shared/utils/currency';
 import { cn } from '@/shared/utils/cn';
 import { useT } from '@/shared/hooks/useT';
 import { recordSavedCard, buildEntryDateHint } from '@/features/chat/services/savedCardService';
+import { splitCountLabel } from '@/features/chat/services/savedCardSync';
 import { normalizeName, normalizeNameKey } from '@/shared/utils/normalizeName';
 import type { Category, Currency, SerializableExpense, SplitItem } from '@/shared/types';
 import { useCategoryGroups } from '@/features/categories/hooks/useCategoryGroups';
@@ -100,15 +101,7 @@ export function FastExpenseEntry({
   const dfLocale = getDateFnsLocale(language);
   const isEdit = !!initialExpense;
 
-  // Plural receipt count — avoids broken t() key lookup for _one/_few/_many variants
-  const fmtCount = (n: number) => {
-    if (language === 'ru') {
-      if (n === 1) return `1 позиция`;
-      if (n >= 2 && n <= 4) return `${n} позиции`;
-      return `${n} позиций`;
-    }
-    return n === 1 ? `1 item` : `${n} items`;
-  };
+  const fmtCount = (n: number) => splitCountLabel(n, language);
 
   // Folders for split picker first level (UI grouping only — never saved as categoryId)
   const baseTopFolders = useMemo(
@@ -476,7 +469,11 @@ export function FastExpenseEntry({
 
     try {
       if (isEdit && initialExpense) {
-        const updated = await updateExpense({ ...base, id: initialExpense.id, previousExpense: initialExpense });
+        const category = activeExpCats.find((c) => c.id === effectiveCatId);
+        const updated = await updateExpense({
+          ...base, id: initialExpense.id, previousExpense: initialExpense,
+          cardDisplay: { language, category, folder: folderGroups.find((g) => g.id === category?.folderId) },
+        });
         dispatch(updateExpenseAction(updated));
         router.push(`/expenses/${initialExpense.id}`);
       } else {

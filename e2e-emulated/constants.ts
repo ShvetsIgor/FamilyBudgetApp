@@ -20,3 +20,5 @@ export const ERIN = { email: 'erin@e2e.test', name: 'Erin' };
 export const FRANK = { email: 'frank@e2e.test', name: 'Frank' };
 /** Owns a little data and is deleted by the account-deletion spec. */
 export const DAVE = { email: 'dave@e2e.test', name: 'Dave' };
+/** Has an expense, an income and a chat message; wiped from Settings by the navigation spec. */
+export const GRACE = { email: 'grace@e2e.test', name: 'Grace' };

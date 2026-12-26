@@ -1,41 +1,24 @@
 'use client';
-import { useT } from '@/shared/hooks/useT';
 import { useIsDesktop } from '@/shared/hooks/useIsDesktop';
 
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { MobileBottomNav } from './MobileBottomNav';
-import { PlanTabs, isPlanRoute } from './PlanTabs';
+import { SectionTabs } from './SectionTabs';
 import { UpdateBanner } from './UpdateBanner';
 import { AddDrawer } from '@/features/quickadd/components/AddDrawer';
 import { ChatHeader } from '@/features/chat/components/ChatHeader';
 import { MenuOverlay } from '@/features/chat/components/MenuOverlay';
 import { NotificationsPanel } from '@/features/notifications/components/NotificationsPanel';
 import { DesktopChatLayout } from '@/features/chat/desktop/DesktopChatLayout';
-import { useAppSelector, useAppDispatch } from '@/store/store';
-import { clearAllMessages } from '@/features/chat/services/messagesService';
-import { setMessages } from '@/features/chat/store/chatSlice';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const t = useT();
   const pathname = usePathname();
   const isChat = pathname === '/home';
   const [menuOpen, setMenuOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
-  const userId = useAppSelector((s) => s.auth.user?.id);
-  const dispatch = useAppDispatch();
-
-  const handleClearChat = useCallback(async () => {
-    if (!userId) return;
-    if (!window.confirm(t('chat.confirmClearChat'))) return;
-    try {
-      await clearAllMessages(userId);
-    } finally {
-      dispatch(setMessages([]));
-    }
-  }, [userId, dispatch, t]);
 
   // One tree, not two hidden by CSS. `display: none` stops painting, not React:
   // the hidden copy of every page still mounted and ran its effects, so each
@@ -50,11 +33,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Mobile/tablet — contextual header + persistent primary navigation. */}
         <div className="flex flex-col overflow-hidden" style={{ height: '100dvh' }}>
           <UpdateBanner />
-          <ChatHeader
-            onBell={() => setBellOpen((v) => !v)}
-            onClearChat={isChat ? handleClearChat : undefined}
-          />
-          {isPlanRoute(pathname) && <PlanTabs />}
+          <ChatHeader onBell={() => setBellOpen((v) => !v)} />
+          <SectionTabs />
           <main className={isChat
             ? 'flex-1 flex flex-col overflow-hidden'
             : 'flex-1 overflow-y-auto md:px-6 md:*:mx-auto md:*:w-full md:*:max-w-[760px]'}>

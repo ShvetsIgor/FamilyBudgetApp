@@ -17,7 +17,7 @@ const PAGE_TITLE_KEYS: Record<string, string> = {
   '/categories': 'nav.categories',
   '/savings': 'nav.savings',
   '/recurring': 'nav.recurring',
-  '/account': 'nav.account',
+  '/account': 'nav.settings',
 };
 
 function getPageTitleKey(pathname: string): string {

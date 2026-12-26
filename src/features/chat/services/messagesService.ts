@@ -4,7 +4,7 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
-  getDocs,
+  getDocsFromServer,
   query,
   orderBy,
   limit as fsLimit,
@@ -130,7 +130,8 @@ export async function deleteMessage(userId: string, messageId: string): Promise<
  * Firestore batches cap at 500 ops, so we commit in chunks.
  */
 export async function clearAllMessages(userId: string): Promise<void> {
-  const snap = await getDocs(col(userId));
+  // From the server: the cache holds only the newest messages
+  const snap = await getDocsFromServer(col(userId));
   if (snap.empty) return;
 
   let batch = writeBatch(getDb());

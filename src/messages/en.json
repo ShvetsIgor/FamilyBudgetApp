@@ -42,7 +42,6 @@
     "expenses": "Expenses",
     "statistics": "Statistics",
     "analytics": "Analytics",
-    "account": "Account",
     "income": "Income",
     "categories": "Categories",
     "savings": "Savings",
@@ -178,7 +177,7 @@
     "currentMonth": "This Month",
     "lastMonth": "Last Month",
     "threeMonths": "3 Months",
-    "year": "Year",
+    "sixMonths": "6 Months",
     "byCategory": "By Category",
     "addLimit": "+ limit",
     "save": "Save",
@@ -191,7 +190,7 @@
     "title": "Analytics",
     "avgMonth": "Avg / month",
     "vsLastMonth": "vs last month",
-    "trend": "6-Month Trend",
+    "trend": "Trend by month",
     "topCategories": "Top Categories",
     "byDow": "Spending by Day of Week",
     "noData": "Not enough data yet",
@@ -214,7 +213,7 @@
     "otherCurrencies": "Not in these charts:"
   },
   "account": {
-    "title": "Account",
+    "title": "Settings",
     "theme": "Theme",
     "dark": "Dark",
     "appearance": "Appearance",
@@ -239,8 +238,6 @@
     "inviteText": "You have been invited to join a family. Accept to share budgets and statistics.",
     "accept": "Accept",
     "decline": "Decline",
-    "savingsGoals": "Savings Goals",
-    "recurringPayments": "Recurring Payments",
     "categories": "Categories",
     "save": "Save",
     "cancel": "✕",
@@ -248,7 +245,6 @@
     "weekMonday": "Monday",
     "weekSunday": "Sunday",
     "confirmLogout": "Log out?",
-    "confirmResetData": "Delete all expenses, incomes, savings, recurring payments, chat history and learning?\n\nCategories, folders and settings will be kept. This action cannot be undone.",
     "familyCreateError": "Couldn't create the family. Try again.",
     "familyInviteError": "Couldn't send the invitation. Try again.",
     "familyAcceptError": "Couldn't accept the invitation. Try again.",
@@ -256,11 +252,6 @@
     "confirmLeaveOwner": "You are the owner. Leaving will dissolve the family for all members. Continue?",
     "confirmLeaveFamily": "Leave this family?",
     "familyNamePlaceholder": "Family name",
-    "debug": "Debug",
-    "resetHint": "Deletes expenses, incomes, savings, recurring payments, chat and learning. Categories, folders and settings remain.",
-    "resetDone": "Done. Data cleared.",
-    "resetClearing": "Clearing…",
-    "resetButton": "Reset everything else",
     "appSection": "App",
     "familyAlreadyInvited": "This email already has a pending invitation.",
     "memberColor": "Your color in the family",
@@ -295,6 +286,15 @@
       "failed": "Couldn’t delete the account. Please try again — retrying is safe.",
       "deleting": "Deleting…",
       "submit": "Delete forever"
+    },
+    "data": {
+      "title": "Data",
+      "deleteAll": "Delete all entries",
+      "what": "Expenses, income, savings, recurring payments, chat and learned suggestions will be deleted. Categories, folders and settings remain. This cannot be undone.",
+      "exportHint": "First save a copy: “{button}” in the export section.",
+      "deleted": "All entries deleted.",
+      "failed": "Couldn’t delete everything. Try again — repeating is safe.",
+      "chatCleared": "Chat cleared."
     }
   },
   "recurring": {
@@ -556,7 +556,7 @@
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "verifyTitle": "Verify your email",
-    "verifyDescription": "You can keep using your personal budget. Verify your email to receive and accept family invitations.",
+    "verifyDescription": "Your personal budget works without this. Family invitations appear here once your email is verified.",
     "verifySend": "Send verification email",
     "verifyCheck": "I have verified my email",
     "verifySent": "Email sent. Open the link, then return here to check.",
@@ -644,9 +644,11 @@
     "entryNotFound": "Entry not found",
     "retry": "Retry",
     "familyLoadPartial": "Couldn’t load data for {names}. Totals are incomplete.",
-    "familyLoadFailed": "Couldn’t load family data."
+    "familyLoadFailed": "Couldn’t load family data.",
+    "loading": "Loading…"
   },
   "chat": {
+    "edited": "edited",
     "today": {
       "budgetLabel": "Today's budget",
       "monthLabel": "Monthly budget",
@@ -744,13 +746,13 @@
         "example": "+15000 Salary · +3000 Freelance"
       },
       "tip7": {
-        "title": "Categories tab — library and cleanup",
-        "desc": "Day-to-day everything happens in chat. The Categories tab is for editing the library, budgets and bulk cleanup",
+        "title": "Categories — library and cleanup",
+        "desc": "Day-to-day everything happens in chat. Settings → Categories is for editing the library, limits and bulk cleanup.",
         "example": "Edit · Budget · Reset"
       },
       "tip8": {
         "title": "Recurring payments",
-        "desc": "Set rent, subscription or mortgage once — the app will remind you of the due date and show upcoming bills on Home",
+        "desc": "Set rent, a subscription or a mortgage once. The app reminds you of the due date and shows upcoming bills above your expenses. Tap “Mark paid” there and the expense is recorded.",
         "example": "Netflix · Rent · Mortgage"
       },
       "tip9": {
@@ -882,8 +884,8 @@
     "allSetHint": "Tap + at the bottom to add your first expense.",
     "quickStart": "Quick start",
     "step1": "1. Add an expense via +",
-    "step2": "2. View statistics on the 📊 tab",
-    "step3": "3. Set category budgets in account settings",
+    "step2": "2. See analytics in the menu",
+    "step3": "3. Set categories in Settings and a budget under Budget",
     "open": "Open app",
     "saving": "Saving…",
     "chooseTheme": "Appearance",
@@ -895,7 +897,7 @@
     "perDay": "/ day",
     "perDayShort": "/d",
     "perMonth": "/ mo",
-    "noIncome": "No income this month yet. Add income on the Income tab and the budget will be calculated automatically.",
+    "noIncome": "No income this month yet. Add it and the budget will be calculated automatically.",
     "saveError": "Couldn't save — check your connection and try again.",
     "envelopes": "Category envelopes",
     "envelopesHint": "Set a monthly limit in a category editor — it becomes an envelope here",

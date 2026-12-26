@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, Trash2 } from 'lucide-react';
+import { Bell } from 'lucide-react';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { useChatTokens } from '@/features/chat/styles/useChatTokens';
 import { useT } from '@/shared/hooks/useT';
@@ -8,7 +8,7 @@ import { useAppSelector } from '@/store/store';
 import { usePathname } from 'next/navigation';
 
 const MOBILE_PAGE_TITLES: Array<[string, string]> = [
-  ['/expenses', 'nav.transactions'],
+  ['/expenses', 'nav.expenses'],
   ['/income', 'nav.income'],
   ['/budget', 'nav.budget'],
   ['/statistics', 'nav.statistics'],
@@ -21,10 +21,9 @@ const MOBILE_PAGE_TITLES: Array<[string, string]> = [
 
 interface ChatHeaderProps {
   onBell?: () => void;
-  onClearChat?: () => void;
 }
 
-export function ChatHeader({ onBell, onClearChat }: ChatHeaderProps) {
+export function ChatHeader({ onBell }: ChatHeaderProps) {
   const C = useChatTokens();
   const t = useT();
   const pathname = usePathname();
@@ -68,18 +67,6 @@ export function ChatHeader({ onBell, onClearChat }: ChatHeaderProps) {
           )}
         </p>
       </div>
-
-      {onClearChat && (
-        <button
-          onClick={onClearChat}
-          className="fb-touch-target flex h-11 w-11 items-center justify-center rounded-xl transition-colors"
-          style={{ color: C.sub }}
-          aria-label={t('chat.clearChat')}
-          title={t('chat.clearChat')}
-        >
-          <Trash2 size={17} strokeWidth={2} />
-        </button>
-      )}
 
       <button
         onClick={onBell}

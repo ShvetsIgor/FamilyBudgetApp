@@ -55,6 +55,7 @@ import { useT } from '@/shared/hooks/useT';
 import type { EnvelopesCardData } from '@/features/chat/components/BotCard/EnvelopesCard';
 import type { Currency } from '@/shared/types';
 import { getCurrencySymbol } from '@/shared/utils/currency';
+import { useIsDesktop } from '@/shared/hooks/useIsDesktop';
 import { toLocalDateKey, toLocalMonthKey } from '@/shared/utils/dateKey';
 import { splitOwnCurrency } from '@/shared/utils/currencyTotals';
 import { monthlyEquivalent } from '@/features/recurring/utils/schedule';
@@ -206,6 +207,7 @@ export default function HomePage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, recurringList]);
 
+  const isDesktop = useIsDesktop();
   const allExpenses = useAppSelector((s) => s.expenses.list);
   const expenseCats = useAppSelector((s) => s.categories.expense);
   // A selector that filters returns a fresh array on every store action and
@@ -215,6 +217,7 @@ export default function HomePage() {
     [expenseCats],
   );
   const needsStarter = useMemo(() => needsStarterCategories(expenseCats), [expenseCats]);
+  const allIncomes = useAppSelector((s) => s.income.list);
   const allIncomeCats = useAppSelector((s) => s.categories.income);
   // A receipt is split across the user's own categories, never the savings bucket
   const receiptCategories = useMemo(
@@ -836,13 +839,19 @@ export default function HomePage() {
   }, [userId, allExpenses, dispatch]);
 
   const groups = groupByDay(messages);
+  // Cards written before edits were carried into the chat still hold the old
+  // amount; where the entry itself is loaded, its money is the truth.
+  const loadedEntries = useMemo(
+    () => new Map([...allExpenses, ...allIncomes].map((entry) => [entry.id, entry])),
+    [allExpenses, allIncomes],
+  );
   const answeredIds = useMemo(() => answeredMessageIds(messages), [messages]);
 
   if (!userId) return null;
 
   return (
     <>
-    <ChatScreen onSend={handleSend} onPhoto={handlePhoto} onPlus={() => router.push('/expenses/new')} disabled={typing || !categoriesReady}>
+    <ChatScreen onSend={handleSend} onPhoto={handlePhoto} onPlus={isDesktop ? () => router.push('/expenses/new') : undefined} disabled={typing || !categoriesReady}>
       {/* Pinned today hero */}
       <PinnedToday
         spent={displaySpent}
@@ -931,6 +940,9 @@ export default function HomePage() {
                 : groupName ? t.cat(groupName) : catName ? t.cat(catName) : (d.title as string);
               const savedExpenseId = d.expenseId as string | undefined;
               const savedUserMsgId = d.userMsgId as string | undefined;
+              const entry = loadedEntries.get(savedExpenseId ?? (d.incomeId as string | undefined) ?? '');
+              const amount = entry?.amount ?? (d.amount as number);
+              const cardCurrency = entry ? getCurrencySymbol(entry.currency) : (d.currency as string);
               const undoHandler = savedExpenseId && savedUserMsgId
                 ? () => handleUndo(msg.id, savedUserMsgId, savedExpenseId)
                 : undefined;
@@ -942,9 +954,10 @@ export default function HomePage() {
                       color={d.color as string}
                       title={translatedTitle}
                       hint={d.hint as string | undefined}
-                      amount={d.amount as number}
-                      currency={d.currency as string}
+                      amount={amount}
+                      currency={cardCurrency}
                       isIncome={(d.isIncome as boolean | undefined) ?? false}
+                      edited={d.edited === true || amount !== d.amount}
                     />
                   </BotCardBubble>
                   {undoHandler && (

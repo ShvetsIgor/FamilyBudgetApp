@@ -1,0 +1,98 @@
+/** Step 1 of the simplification: one way to each place, and a wipe that cannot be tapped by mistake. */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import type { SerializableExpense, UserProfile } from '@/shared/types';
+
+const nav = vi.hoisted(() => ({ pathname: '/home', push: vi.fn() }));
+vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname, useRouter: () => ({ push: nav.push }) }));
+const wipe = vi.hoisted(() => vi.fn());
+vi.mock('@/features/debug/services/resetUserDataService', () => ({ resetUserDataExceptCategories: wipe }));
+const clearAll = vi.hoisted(() => vi.fn());
+vi.mock('@/features/chat/services/messagesService', () => ({ clearAllMessages: clearAll }));
+
+import { store } from '@/store/store';
+import { setUser } from '@/features/auth/store/authSlice';
+import { setExpenses } from '@/features/expenses/store/expensesSlice';
+import { SectionTabs } from '@/shared/components/SectionTabs';
+import { MobileBottomNav } from '@/shared/components/MobileBottomNav';
+import { DataCard } from '@/features/account/DataCard';
+
+const at = (pathname: string, ui: React.ReactElement) => {
+  nav.pathname = pathname;
+  return render(<Provider store={store}>{ui}</Provider>);
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  store.dispatch(setUser({ id: 'u1', name: 'A', email: 'a@x.com', currency: 'ILS', language: 'en', theme: 'mist', accountType: 'personal' } as UserProfile));
+});
+
+describe('SectionTabs', () => {
+  it.each(['/expenses', '/income'])('offers both lists on %s', (path) => {
+    at(path, <SectionTabs />);
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Expenses', 'Income']);
+    expect(screen.getByRole('link', { current: 'page' })).toHaveAttribute('href', path);
+  });
+  it.each(['/home', '/expenses/new', '/income/new', '/income/i1', '/expenses/e1/edit', '/budgeting'])('stays away from %s', (path) => {
+    at(path, <SectionTabs />);
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+  it('keeps the plan group, including a detail screen', () => {
+    at('/recurring/r1', <SectionTabs />);
+    expect(screen.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/recurring');
+  });
+});
+
+describe('MobileBottomNav', () => {
+  it.each([['/home', '/expenses/new'], ['/expenses', '/expenses/new'], ['/income', '/income/new'], ['/income/i1', '/income/new']])(
+    'Add on %s opens %s', (path, target) => {
+      at(path, <MobileBottomNav onMore={() => {}} />);
+      fireEvent.click(screen.getByRole('button', { name: target === '/income/new' ? 'Add income' : 'New Expense' }));
+      expect(nav.push).toHaveBeenCalledWith(target);
+    });
+  it('highlights Transactions for income too', () => {
+    at('/income/i1', <MobileBottomNav onMore={() => {}} />);
+    expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Transactions');
+  });
+});
+
+describe('DataCard', () => {
+  const openAndType = (word: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all entries' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: word } });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete forever' }));
+  };
+  beforeEach(() => { store.dispatch(setExpenses([{ id: 'e1' } as SerializableExpense])); });
+
+  it('deletes nothing without the word', () => {
+    at('/account', <DataCard />);
+    openAndType('yes');
+    expect(wipe).not.toHaveBeenCalled();
+  });
+  it('wipes and empties the store after the word', async () => {
+    wipe.mockResolvedValue(undefined);
+    at('/account', <DataCard />);
+    openAndType('delete');
+    await screen.findByText('All entries deleted.');
+    expect(wipe).toHaveBeenCalledWith('u1');
+    expect(store.getState().expenses.list).toEqual([]);
+  });
+  it('says so when the wipe failed, and allows a retry', async () => {
+    wipe.mockRejectedValue(new Error('offline'));
+    at('/account', <DataCard />);
+    openAndType('DELETE');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again');
+    expect(store.getState().expenses.list).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Delete forever' })).toBeEnabled();
+  });
+  it('does not report a cleared chat when the deletion failed', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    clearAll.mockRejectedValue(new Error('offline'));
+    at('/account', <DataCard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear chat' }));
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    expect(screen.queryByText('Chat cleared.')).toBeNull();
+  });
+});

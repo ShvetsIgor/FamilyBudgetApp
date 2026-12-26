@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { format, parseISO, isToday, isYesterday } from 'date-fns';
 import type { Locale } from 'date-fns';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
-import { Plus } from 'lucide-react';
 import { useAppSelector, useAppDispatch } from '@/store/store';
 import { prependIncome, removeIncome, updateIncome as updateIncomeAction } from '@/features/income/store/incomeSlice';
 import { fetchMonthIncome, addIncome, updateIncome, deleteIncome } from '@/features/income/services/incomeService';
@@ -59,6 +58,7 @@ export default function IncomePage() {
   const dfLocale = useDateFnsLocale();
   const user = useAppSelector((s) => s.auth.user);
   const currency = useAppSelector((s) => s.ui.currency);
+  const language = useAppSelector((s) => s.ui.language);
   const { list: reduxIncomes } = useAppSelector((s) => s.income);
 
   const currentMonth = format(new Date(), 'yyyy-MM');
@@ -134,6 +134,7 @@ export default function IncomePage() {
       userId: user.id,
       id: editingIncome.id,
       previous: editingIncome,
+      cardDisplay: { language, category: incomeCategories.find((c) => c.id === data.categoryId) },
     })));
     setEditingIncome(null);
   }
@@ -349,18 +350,6 @@ export default function IncomePage() {
         </div>
       </div>
 
-      {/* Mobile FAB — available in past months too; the form's own date
-          picker decides which day the income lands on */}
-      {!formOpen && !isFamilyView && (
-        <button
-          onClick={() => router.push('/income/new')}
-          aria-label={t('income.add')}
-          className="lg:hidden fixed bottom-24 right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-transform active:scale-95"
-          style={{ background: 'hsl(var(--primary))' }}
-        >
-          <Plus size={24} color="white" />
-        </button>
-      )}
     </div>
   );
 }

@@ -11,7 +11,7 @@ this integration are not backfilled into chat.
 - [x] Накопленные изменения Siri/ИИ отправлены в `master`: `c3531fe0`.
   Graphify-артефакты и секреты исключены.
 - [x] Инструкция для английского интерфейса iOS: [SIRI-SETUP.md](SIRI-SETUP.md).
-  Краткая инструкция доступна и в аккаунте приложения, внутри Siri tokens.
+  Краткая инструкция доступна и в настройках приложения, внутри Siri tokens.
 - [x] Отсутствующая категория: расход не сохраняется; Siri предлагает название
   категории и просит добавить/активировать её в приложении либо назвать существующую.
   Следующая диктовка использует новый requestId. Категории автоматически не создаются.
@@ -37,7 +37,7 @@ Preview needs its own server variables before authenticated API testing works.
 
 ## Personal token
 
-Account → Siri tokens → enter a device name → Create → copy the secret once.
+Settings → Siri tokens → enter a device name → Create → copy the secret once.
 Keep it in the personal shortcut, never in a shared shortcut or a repository.
 Revoking the token in Account blocks subsequent authenticated requests.
 

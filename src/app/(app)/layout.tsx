@@ -20,7 +20,6 @@ import { LoadingScreen } from '@/shared/components/LoadingScreen';
 import { SessionRetryScreen } from '@/features/auth/components/SessionRetryScreen';
 import { requestNotificationPermission } from '@/shared/hooks/useNotifications';
 import { useRecurringNotifications } from '@/features/recurring/hooks/useRecurringNotifications';
-import { VerifyEmailBanner } from '@/features/auth/components/VerifyEmailBanner';
 import { OnboardingFlow } from '@/features/onboarding/components/OnboardingFlow';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -165,7 +164,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <AppShell key={user.id}><VerifyEmailBanner />{children}</AppShell>
+      <AppShell key={user.id}>{children}</AppShell>
       {showOnboarding && <OnboardingFlow onComplete={() => setOnboardingDone(true)} />}
     </>
   );

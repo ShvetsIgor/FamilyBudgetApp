@@ -299,9 +299,14 @@ export default function BudgetPage() {
                   </p>
                 </div>
               ) : (
-                <p style={{ fontSize: 13, color: 'hsl(var(--muted-foreground))' }}>
-                  {t('budget.noIncome')}
-                </p>
+                <div className="flex flex-col items-start gap-3">
+                  <p style={{ fontSize: 13, color: 'hsl(var(--muted-foreground))' }}>
+                    {t('budget.noIncome')}
+                  </p>
+                  <Link href="/income/new" className="inline-flex min-h-11 items-center rounded-xl bg-primary/10 px-4 text-sm font-semibold text-primary">
+                    {t('income.add')}
+                  </Link>
+                </div>
               )}
             </div>
           )}

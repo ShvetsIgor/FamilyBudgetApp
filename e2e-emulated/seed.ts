@@ -11,7 +11,7 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/
 import { doc, setDoc, Timestamp } from 'firebase/firestore';
 import {
   E2E_PROJECT_ID, AUTH_EMULATOR, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT,
-  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK,
+  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE,
 } from './constants';
 
 async function createAuthUser(email: string, password: string): Promise<string> {
@@ -35,6 +35,7 @@ export interface SeededUsers {
   daveUid: string;
   erinUid: string;
   frankUid: string;
+  graceUid: string;
 }
 
 function profile(uid: string, name: string, email: string, extra: Record<string, unknown> = {}) {
@@ -54,6 +55,7 @@ export async function seedEmulators(): Promise<SeededUsers> {
   const daveUid = await createAuthUser(DAVE.email, PASSWORD);
   const erinUid = await createAuthUser(ERIN.email, PASSWORD);
   const frankUid = await createAuthUser(FRANK.email, PASSWORD);
+  const graceUid = await createAuthUser(GRACE.email, PASSWORD);
 
   const testEnv: RulesTestEnvironment = await initializeTestEnvironment({
     projectId: E2E_PROJECT_ID,
@@ -148,6 +150,26 @@ export async function seedEmulators(): Promise<SeededUsers> {
       isRecurring: false, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
     });
 
+    // Grace: one entry of each kind plus a chat message, for the wipe in Settings
+    await setDoc(doc(db, 'users', graceUid), profile(graceUid, GRACE.name, GRACE.email));
+    for (const [type, id] of [['expense', 'cat-food'], ['income', 'cat-pay']] as const) {
+      await setDoc(doc(db, 'categories', graceUid, type, id), {
+        userId: graceUid, name: type === 'expense' ? 'Food' : 'Pay', icon: 'box', color: '#8AA9D6', type, order: 0, isPrivate: false,
+      });
+    }
+    await setDoc(doc(db, 'expenses', graceUid, 'items', 'grace-exp'), {
+      userId: graceUid, amount: 71, currency: 'ILS', categoryId: 'cat-food',
+      date: Timestamp.now(), paymentMethod: 'card', tags: [], privacy: 'regular', splits: [],
+      isRecurring: false, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+    });
+    await setDoc(doc(db, 'incomes', graceUid, 'items', 'grace-inc'), {
+      userId: graceUid, amount: 900, currency: 'ILS', categoryId: 'cat-pay', date: Timestamp.now(),
+      tags: [], privacy: 'regular', isRecurring: false, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+    });
+    await setDoc(doc(db, 'messages', graceUid, 'items', 'grace-msg'), {
+      kind: 'user', text: 'lunch 71', status: 'saved', createdAt: Timestamp.now(),
+    });
+
     // Dave: a little of everything the deletion must remove
     await setDoc(doc(db, 'users', daveUid), profile(daveUid, DAVE.name, DAVE.email));
     await setDoc(doc(db, 'categories', daveUid, 'expense', 'cat-food'), {
@@ -164,5 +186,5 @@ export async function seedEmulators(): Promise<SeededUsers> {
   });
 
   await testEnv.cleanup();
-  return { aliceUid, bobUid, carolUid, daveUid, erinUid, frankUid };
+  return { aliceUid, bobUid, carolUid, daveUid, erinUid, frankUid, graceUid };
 }

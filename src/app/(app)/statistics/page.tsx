@@ -41,7 +41,7 @@ export default function StatisticsPage() {
     { value: 'month', label: t('stats.currentMonth') },
     { value: 'last', label: t('stats.lastMonth') },
     { value: '3m', label: t('stats.threeMonths') },
-    { value: '6m', label: t('stats.year') },
+    { value: '6m', label: t('stats.sixMonths') },
   ];
 
   const [range, setRange] = useState<Range>('month');

@@ -21,15 +21,10 @@ interface NavItem {
   href: string;
 }
 
+/** Only what has no place in the tab bar — a second way to a tab is clutter. */
 const NAV_ITEMS: NavItem[] = [
-  { icon: 'piggy',    color: '#E07A5F', labelKey: 'nav.chat',        href: '/home'       },
-  { icon: 'receipt',  color: '#8AA9D6', labelKey: 'nav.expenses',    href: '/expenses'   },
-  { icon: 'cash',     color: '#81B29A', labelKey: 'nav.income',      href: '/income'     },
-  { icon: 'coin',     color: '#E8442A', labelKey: 'nav.budget',      href: '/budget'     },
   { icon: 'chart_up', color: '#E07A5F', labelKey: 'nav.statistics',  href: '/statistics' },
   { icon: 'chart_up', color: '#81B29A', labelKey: 'nav.analytics',   href: '/analytics'  },
-  { icon: 'piggy',    color: '#A48BC9', labelKey: 'nav.savings',     href: '/savings'    },
-  { icon: 'refund',   color: '#F2CC8F', labelKey: 'nav.recurring',   href: '/recurring'  },
   { icon: 'book',     color: '#D4A574', labelKey: 'nav.categories',  href: '/categories' },
   { icon: 'wrench',   color: '#8E7A66', labelKey: 'nav.settings',    href: '/account'    },
 ];

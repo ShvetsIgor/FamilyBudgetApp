@@ -22,6 +22,7 @@ import {
 } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { getDb } from '@/shared/lib/firebase';
+import { prepareSavedCardEdits, type CardDisplay } from '@/features/chat/services/savedCardSync';
 import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import { prepareExpenseLinks, type ExpenseLinksUndo } from './expenseLinks';
 import { readEntryPrivacy } from '@/shared/services/entryPrivacy';
@@ -237,11 +238,14 @@ export async function addExpense(input: AddExpenseInput): Promise<SerializableEx
 export interface UpdateExpenseInput extends AddExpenseInput {
   id: string;
   previousExpense?: SerializableExpense;
+  /** How the chat card should show the edited entry. */
+  cardDisplay?: CardDisplay;
 }
 
 export async function updateExpense(input: UpdateExpenseInput): Promise<SerializableExpense> {
   validateExpenseInput(input);
-  const { userId, id, previousExpense: _previous, operationId: _operation, goalId: _goalId, goalOwnerId: _goalOwnerId, contributionId: _contributionId, recurringId: _recurringId, isRecurring: _isRecurring, date, ...changes } = input;
+  const { userId, id, previousExpense: _previous, operationId: _operation, goalId: _goalId, goalOwnerId: _goalOwnerId, contributionId: _contributionId, recurringId: _recurringId, isRecurring: _isRecurring, cardDisplay, date, ...changes } = input;
+  const messages = await getDocs(query(collection(getDb(), 'messages', userId, 'items'), where('expenseId', '==', id)));
   return runTransaction(getDb(), async tx => {
     const ref = expenseDoc(userId, id);
     const snap = await tx.get(ref);
@@ -256,6 +260,7 @@ export async function updateExpense(input: UpdateExpenseInput): Promise<Serializ
     }
     const privacy = await readEntryPrivacy(tx, userId, 'expense', [input.categoryId, ...input.splits.map(s => s.categoryId)],
       existing.privacy === 'secret' ? 'secret' : input.privacy, true);
+    const editCards = await prepareSavedCardEdits(tx, messages.docs.map(d => d.ref));
     const data = Object.fromEntries(Object.entries({ ...changes, userId, privacy,
       date: Timestamp.fromDate(date), isRecurring: existing.isRecurring,
       comment: input.comment ?? deleteField(), updatedAt: serverTimestamp(),
@@ -265,8 +270,10 @@ export async function updateExpense(input: UpdateExpenseInput): Promise<Serializ
     mergeStatsDelta(statsByMonth, toLocalMonthKey(existing.date), buildStatsDelta(existing.categoryId, existing.amount, existing.splits, -1, existing.currency));
     mergeStatsDelta(statsByMonth, toLocalMonthKey(date), buildStatsDelta(input.categoryId, input.amount, input.splits, 1, input.currency));
     for (const { month, delta } of statsByMonth.values()) queueMonthlyStatsUpdate(tx, userId, month, delta);
-    return { ...existing, ...changes, userId, id, privacy, isRecurring: existing.isRecurring,
+    const updated = { ...existing, ...changes, userId, id, privacy, isRecurring: existing.isRecurring,
       date: date.toISOString(), comment: input.comment, updatedAt: new Date().toISOString() };
+    editCards(existing, updated, cardDisplay);
+    return updated;
   });
 }
 

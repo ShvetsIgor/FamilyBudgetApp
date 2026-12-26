@@ -12,13 +12,16 @@ interface SavedCardProps {
   amount: number;
   currency: string;
   isIncome?: boolean;
+  /** The entry was changed after this card was written. */
+  edited?: boolean;
   alert?: string;
   onUndo?: () => void;
 }
 
-export function SavedCard({ icon, color, title, hint, amount, currency, isIncome, alert, onUndo }: SavedCardProps) {
+export function SavedCard({ icon, color, title, hint, amount, currency, isIncome, edited, alert, onUndo }: SavedCardProps) {
   const t = useT();
   const C = useChatTokens();
+  const subtitle = [hint, edited ? t('chat.edited') : undefined].filter(Boolean).join(' · ');
   const badgeColor = isIncome ? '#10b981' : C.sage;
   const amountColor = isIncome ? '#10b981' : C.fg;
 
@@ -50,9 +53,9 @@ export function SavedCard({ icon, color, title, hint, amount, currency, isIncome
           <p className="m-0 text-[14.5px] font-extrabold leading-tight" style={{ color: C.fg, letterSpacing: -0.2 }}>
             {title}
           </p>
-          {hint && (
+          {subtitle && (
             <p className="m-0 mt-0.5 text-[11.5px] font-bold" style={{ color: C.sub }}>
-              {hint}
+              {subtitle}
             </p>
           )}
         </div>

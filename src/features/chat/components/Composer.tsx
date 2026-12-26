@@ -9,6 +9,7 @@ import { HelpSheet } from './HelpSheet';
 
 interface ComposerProps {
   onSend: (text: string) => void;
+  /** Desktop only: on a phone the tab bar already carries Add */
   onPlus?: () => void;
   /** A receipt photo picked from the camera or the library */
   onPhoto?: (file: File) => void;
@@ -108,15 +109,17 @@ export function Composer({ onSend, onPlus, onPhoto, disabled, variant = 'mobile'
           paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)',
         }}
       >
-        <button
-          type="button"
-          className="fb-touch-target flex h-11 w-11 items-center justify-center rounded-xl transition-colors active:opacity-60"
-          style={{ color: C.sub }}
-          onClick={onPlus}
-          aria-label={t('topbar.addTransaction')}
-        >
-          <Plus size={22} strokeWidth={2.2} />
-        </button>
+        {onPlus && (
+          <button
+            type="button"
+            className="fb-touch-target flex h-11 w-11 items-center justify-center rounded-xl transition-colors active:opacity-60"
+            style={{ color: C.sub }}
+            onClick={onPlus}
+            aria-label={t('topbar.addTransaction')}
+          >
+            <Plus size={22} strokeWidth={2.2} />
+          </button>
+        )}
 
         <div
           className="fb-composer-pill flex min-w-0 flex-1 items-center gap-2 transition-all"

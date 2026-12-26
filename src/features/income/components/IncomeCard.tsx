@@ -72,7 +72,8 @@ export function IncomeCard({ income, onDelete, onEdit }: Props) {
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
-        <span style={{ fontSize: 18, fontWeight: 900, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.03em', color: '#18A957' }}>
+        {/* The amount is what people tap to correct it; keyboards use the row button */}
+        <span onClick={onEdit} className={onEdit ? 'cursor-pointer' : undefined} style={{ fontSize: 18, fontWeight: 900, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.03em', color: '#18A957' }}>
           +{formatAmount(income.amount, income.currency ?? currency)}
         </span>
         {onEdit && (

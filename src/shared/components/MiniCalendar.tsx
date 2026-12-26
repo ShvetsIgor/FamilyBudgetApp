@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { format } from 'date-fns';
+import { useAppSelector } from '@/store/store';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 
 export function toDateInput(d: Date): string {
@@ -11,13 +12,14 @@ export function toDateInput(d: Date): string {
 
 export function MiniCalendar({ value, onChange, color }: { value: string; onChange: (d: string) => void; color: string }) {
   const dfLocale = useDateFnsLocale();
+  const weekStartsOn = useAppSelector((s) => s.ui.weekStart) === 'sunday' ? 0 : 1;
   const selected = new Date(value + 'T12:00:00');
   const [view, setView] = useState(new Date(selected.getFullYear(), selected.getMonth(), 1));
 
   const year = view.getFullYear();
   const month = view.getMonth();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const firstDow = (new Date(year, month, 1).getDay() + 6) % 7;
+  const firstDow = (new Date(year, month, 1).getDay() - weekStartsOn + 7) % 7;
 
   const cells: (number | null)[] = [
     ...Array(firstDow).fill(null),
@@ -40,7 +42,8 @@ export function MiniCalendar({ value, onChange, color }: { value: string; onChan
         >›</button>
       </div>
       <div className="grid grid-cols-7 mb-1">
-        {Array.from({ length: 7 }, (_, i) => format(new Date(2024, 0, i + 1), 'EEEEEE', { locale: dfLocale })).map((d) => (
+        {/* 1 January 2024 was a Monday, so day 0 is the Sunday before it */}
+        {Array.from({ length: 7 }, (_, i) => format(new Date(2024, 0, i + weekStartsOn), 'EEEEEE', { locale: dfLocale })).map((d) => (
           <div key={d} className="text-center text-[10px] font-bold text-muted-foreground py-0.5">{d}</div>
         ))}
       </div>

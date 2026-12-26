@@ -1,6 +1,7 @@
 'use client';
 
-import { Bell } from 'lucide-react';
+import Link from 'next/link';
+import { Bell, ChevronLeft, Settings } from 'lucide-react';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { useChatTokens } from '@/features/chat/styles/useChatTokens';
 import { useT } from '@/shared/hooks/useT';
@@ -11,8 +12,7 @@ const MOBILE_PAGE_TITLES: Array<[string, string]> = [
   ['/expenses', 'nav.expenses'],
   ['/income', 'nav.income'],
   ['/budget', 'nav.budget'],
-  ['/statistics', 'nav.statistics'],
-  ['/analytics', 'nav.analytics'],
+  ['/analytics', 'nav.reports'],
   ['/savings', 'nav.savings'],
   ['/recurring', 'nav.recurring'],
   ['/categories', 'nav.categories'],
@@ -36,6 +36,18 @@ export function ChatHeader({ onBell }: ChatHeaderProps) {
       className="sticky top-0 z-10 flex items-center gap-2.5 border-b px-3 pb-2.5 pt-2.5"
       style={{ background: C.bg, borderColor: C.hairline }}
     >
+      {/* Categories live inside Settings on a phone; the tab bar has no way back there */}
+      {pathname === '/categories' && (
+        <Link
+          href="/account"
+          className="fb-touch-target -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+          style={{ color: C.fg }}
+          aria-label={t('nav.backToSettings')}
+        >
+          <ChevronLeft size={22} strokeWidth={2} />
+        </Link>
+      )}
+
       {isChat && <div className="relative shrink-0">
         <div
           className="flex h-9 w-9 items-center justify-center rounded-full"
@@ -84,6 +96,15 @@ export function ChatHeader({ onBell }: ChatHeaderProps) {
           </span>
         )}
       </button>
+      <Link
+        href="/account"
+        className="fb-touch-target flex h-11 w-11 items-center justify-center rounded-xl transition-colors"
+        style={{ color: pathname === '/account' ? C.primary : C.fg }}
+        aria-label={t('nav.settings')}
+        aria-current={pathname === '/account' ? 'page' : undefined}
+      >
+        <Settings size={18} strokeWidth={2} />
+      </Link>
     </div>
   );
 }

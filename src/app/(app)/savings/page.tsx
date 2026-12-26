@@ -133,6 +133,7 @@ export default function SavingsPage() {
           <button type="button" onClick={() => setMode('list')} className="fb-touch-target flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={t('common.close')}>✕</button>
         </div>
         <ContributeForm
+            key={`${mode.goal.userId}-${mode.goal.id}`}
           goal={mode.goal} currency={mode.goal.currency}
           onSave={(amount, note, recordAsExpense, catId) => handleContribute(mode.goal, amount, note, recordAsExpense, catId)}
           onCancel={() => setMode('list')} t={t}
@@ -240,8 +241,8 @@ export default function SavingsPage() {
   const familyList = familyGoals?.goals ?? [];
   const listContent = (
     <>
-      {familyAvailable && (
-        <div className="px-4 pt-3 pb-1 lg:px-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-3 lg:px-0">
+        {familyAvailable && (
           <div className="inline-flex rounded-full bg-muted p-0.5">
             {(['mine', 'family'] as const).map((m) => (
               <button
@@ -254,8 +255,16 @@ export default function SavingsPage() {
               </button>
             ))}
           </div>
-        </div>
-      )}
+        )}
+        <button
+          type="button"
+          onClick={() => router.push('/savings/new')}
+          className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground"
+        >
+          <Plus size={18} strokeWidth={2.4} />
+          {t('savings.add')}
+        </button>
+      </div>
 
       {(loading || familyLoading) && (
         <div className="flex justify-center py-12">
@@ -341,27 +350,45 @@ export default function SavingsPage() {
           const isSelected = typeof mode === 'object' && mode.goal.id === goal.id;
           return (
             <div key={goal.id} className="border-b border-border/30">
-              <button
-                onClick={() => {
-                  if (window.innerWidth < 1024) router.push(`/savings/${goal.id}`);
-                  else setMode({ goal, action: 'detail' });
-                }}
-                className={cn('w-full flex items-center gap-3 pl-3 pr-4 py-3.5 text-left transition-colors', isSelected ? 'bg-muted/40' : 'hover:bg-muted/20')}
+              <div
+                className={cn('flex items-center pr-4 transition-colors', isSelected ? 'bg-muted/40' : 'hover:bg-muted/20')}
                 style={{ borderLeft: `4px solid ${done ? '#10b981' : goal.color}` }}
               >
-                <GoalIcon icon={goal.icon} color={goal.color} size="md" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-[15px] font-semibold truncate leading-snug">{goal.name}</p>
-                  <p style={{ fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 700, color: done ? '#10b981' : goal.color }}>
-                    {formatAmount(goal.currentAmount, goal.currency)} / {formatAmount(goal.targetAmount, goal.currency)}
-                    {goal.deadline && !done && ` · ${format(parseISO(goal.deadline), 'MMM d, yyyy')}`}
-                  </p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p style={{ fontSize: 18, fontWeight: 900, fontVariantNumeric: 'tabular-nums', color: done ? '#10b981' : goal.color }}>{pct.toFixed(0)}%</p>
-                  {done && <p className="text-xs text-emerald-500">{t('savings.done')}</p>}
-                </div>
-              </button>
+                <button
+                  onClick={() => {
+                    if (window.innerWidth < 1024) router.push(`/savings/${goal.id}`);
+                    else setMode({ goal, action: 'detail' });
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-3 py-3.5 pl-3 text-left"
+                >
+                  <GoalIcon icon={goal.icon} color={goal.color} size="md" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[15px] font-semibold truncate leading-snug">{goal.name}</p>
+                    <p style={{ fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 700, color: done ? '#10b981' : goal.color }}>
+                      {formatAmount(goal.currentAmount, goal.currency)} / {formatAmount(goal.targetAmount, goal.currency)}
+                      {goal.deadline && !done && ` · ${format(parseISO(goal.deadline), 'MMM d, yyyy')}`}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p style={{ fontSize: 18, fontWeight: 900, fontVariantNumeric: 'tabular-nums', color: done ? '#10b981' : goal.color }}>{pct.toFixed(0)}%</p>
+                    {done && <p className="text-xs text-emerald-500">{t('savings.done')}</p>}
+                  </div>
+                </button>
+                {!done && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.innerWidth < 1024) router.push(`/savings/contribute?goalId=${goal.id}`);
+                      else setMode({ goal, action: 'contribute' });
+                    }}
+                    aria-label={`${t('savings.addContribution')}: ${goal.name}`}
+                    className="fb-touch-target ml-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90"
+                    style={{ background: goal.color, color: getReadableForeground(goal.color) }}
+                  >
+                    <Plus size={20} strokeWidth={2.4} />
+                  </button>
+                )}
+              </div>
               <div style={{ height: 2, background: 'hsl(var(--muted))', marginLeft: 4 }}>
                 <div style={{ height: '100%', width: `${pct}%`, backgroundColor: done ? '#10b981' : goal.color, transition: 'width 0.5s ease' }} />
               </div>
@@ -447,6 +474,7 @@ export default function SavingsPage() {
 
         {typeof mode === 'object' && mode.action === 'contribute' && (
           <ContributeForm
+            key={`${mode.goal.userId}-${mode.goal.id}`}
             goal={mode.goal}
             currency={mode.goal.currency}
             onSave={(amount, note, recordAsExpense, catId) => handleContribute(mode.goal, amount, note, recordAsExpense, catId)}
@@ -465,17 +493,6 @@ export default function SavingsPage() {
           {renderRightPanel()}
         </div>
       </div>
-
-      {mode === 'list' && (
-        <button
-          onClick={() => router.push('/savings/new')}
-          className="fixed bottom-24 right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-transform active:scale-95 lg:bottom-8 lg:right-8"
-          style={{ background: 'hsl(var(--primary))' }}
-          aria-label={t('savings.add')}
-        >
-          <Plus size={24} color="white" />
-        </button>
-      )}
     </>
   );
 }

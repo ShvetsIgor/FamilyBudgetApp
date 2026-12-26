@@ -1,37 +1,36 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import { format, subMonths, parseISO, getDay, startOfWeek, addDays } from 'date-fns';
-import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
-import { useAppSelector } from '@/store/store';
-import { fetchLastNMonths, type MonthStats } from '@/features/stats/services/statsService';
-import { fetchMonthExpenses } from '@/features/expenses/services/expensesService';
-import { formatAmount } from '@/shared/utils/currency';
-import { aggregateTopCategories } from '@/features/categories/utils/statsAggregation';
-import { useT } from '@/shared/hooks/useT';
-import { toLocalDateKey, toLocalMonthKey } from '@/shared/utils/dateKey';
-import { daysCountedInMonth } from '@/features/analytics/utils/daysCountedInMonth';
-import { monthStatsFromExpenses, isRecurringExpense } from '@/features/analytics/utils/monthStatsFromExpenses';
-import { toOwnCurrency, foreignTotals } from '@/features/stats/services/statsService';
-import { formatCurrencyTotals, groupByCurrency } from '@/shared/utils/currencyTotals';
-import type { Currency, SerializableExpense } from '@/shared/types';
-import { useRouter } from 'next/navigation';
-import { TrendingUp } from 'lucide-react';
-import { StickerIcon } from '@/features/categories/components/CategoryIcon';
+import { useEffect, useMemo, useState } from 'react';
+import { format, parseISO } from 'date-fns';
 import dynamic from 'next/dynamic';
-import type { DowPoint } from './AnalyticsCharts';
+import Link from 'next/link';
+import { BarChart2 } from 'lucide-react';
+import { useAppSelector } from '@/store/store';
+import { useT } from '@/shared/hooks/useT';
+import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
+import { formatAmount } from '@/shared/utils/currency';
+import { formatCurrencyTotals } from '@/shared/utils/currencyTotals';
+import { aggregateTopCategories, pieSlices } from '@/features/categories/utils/statsAggregation';
+import { StickerIcon } from '@/features/categories/components/CategoryIcon';
+import { ReportCategoryList } from '@/features/analytics/components/ReportCategoryList';
+import { loadReport, type ReportData } from '@/features/analytics/services/reportService';
+import { daysCountedInMonth } from '@/features/analytics/utils/daysCountedInMonth';
+import { REPORT_RANGES, reportMonthKeys, type ReportRange } from '@/features/analytics/utils/reportRange';
 
 // recharts is a fifth of this route's JavaScript and the charts have nothing to
 // draw until Firestore answers, so it is fetched alongside the data instead of
-// ahead of first paint. One module → one lazy chunk for all three charts.
+// ahead of first paint. One module → one lazy chunk for all the charts.
 const chartSkeleton = (height: number) => function ChartSkeleton() {
   return <div className="animate-pulse rounded-xl bg-muted/40" style={{ height }} />;
 };
+const CategoryPie = dynamic(() => import('./AnalyticsCharts').then((m) => m.CategoryPie), {
+  ssr: false, loading: chartSkeleton(210),
+});
+const MonthBars = dynamic(() => import('./AnalyticsCharts').then((m) => m.MonthBars), {
+  ssr: false, loading: chartSkeleton(180),
+});
 const AvgDailyChart = dynamic(() => import('./AnalyticsCharts').then((m) => m.AvgDailyChart), {
   ssr: false, loading: chartSkeleton(160),
-});
-const TrendChart = dynamic(() => import('./AnalyticsCharts').then((m) => m.TrendChart), {
-  ssr: false, loading: chartSkeleton(200),
 });
 const DowChart = dynamic(() => import('./AnalyticsCharts').then((m) => m.DowChart), {
   ssr: false, loading: chartSkeleton(160),
@@ -39,449 +38,240 @@ const DowChart = dynamic(() => import('./AnalyticsCharts').then((m) => m.DowChar
 
 // Only rendered in family mode, and it carries its own recharts import — a
 // static import would put the whole chart library back on the critical path of
-// every solo user's /analytics.
+// every solo user's reports.
 const FamilyAnalyticsView = dynamic(
   () => import('@/features/family/components/FamilyAnalyticsView').then((m) => m.FamilyAnalyticsView),
   { ssr: false, loading: chartSkeleton(320) },
 );
 
-type Period = 1 | 3 | 6 | 9 | 12;
+const RANGE_LABELS: Record<ReportRange, string> = {
+  month: 'stats.currentMonth',
+  last: 'stats.lastMonth',
+  '3m': 'stats.threeMonths',
+  '6m': 'stats.sixMonths',
+  '12m': 'stats.twelveMonths',
+};
 
-export default function AnalyticsPage() {
-  const user = useAppSelector((s) => s.auth.user);
+const card = 'rounded-[22px] border border-border bg-card p-4';
+const chip = (active: boolean) =>
+  `min-h-11 shrink-0 rounded-full px-4 text-sm font-bold transition-colors ${active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'}`;
+
+/** Reports: what was spent, on what, and how it changes. Statistics and analytics used to be two screens. */
+export default function ReportsPage() {
+  const t = useT();
+  const dfLocale = useDateFnsLocale();
+  const userId = useAppSelector((s) => s.auth.user?.id);
   const currency = useAppSelector((s) => s.ui.currency);
   const weekStart = useAppSelector((s) => s.ui.weekStart);
   const categories = useAppSelector((s) => s.categories.expense);
-  const [period, setPeriod] = useState<Period>(6);
-  const [months, setMonths] = useState<MonthStats[]>([]);
-  const [dowData, setDowData] = useState<DowPoint[]>([]);
-  const t = useT();
-  const router = useRouter();
-  const dfLocale = useDateFnsLocale();
-  const family = useAppSelector((st) => st.family.family);
-  const members = useAppSelector((st) => st.family.members);
+  const familyAvailable = useAppSelector((s) => !!s.family.family && s.family.members.length > 1);
+
+  const [range, setRange] = useState<ReportRange>('month');
   const [viewMode, setViewMode] = useState<'mine' | 'family'>('mine');
-  const familyAvailable = !!family && members.length > 1;
-  const isFamilyView = viewMode === 'family' && familyAvailable;
-  const [loading, setLoading] = useState(false);
-  // Stored monthlyStats carry no recurring flag, so this view is rebuilt from
-  // raw expenses — fetched only while the filter is actually on.
   const [recurringOnly, setRecurringOnly] = useState(false);
-  const [foreign, setForeign] = useState<{ currency: Currency; total: number }[]>([]);
+  const [reload, setReload] = useState(0);
+  // The answer is kept with the question it belongs to, so a slow reply to the
+  // previous chip can never be shown under the current one.
+  const [result, setResult] = useState<{ key: string; data: ReportData | null } | null>(null);
 
-  const load = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    try {
-      const monthKeys = Array.from({ length: period }, (_, i) =>
-        toLocalMonthKey(subMonths(new Date(), period - 1 - i)));
+  const isFamilyView = viewMode === 'family' && familyAvailable;
+  const requestKey = [userId, range, currency, weekStart, recurringOnly, reload].join('|');
 
-      let allExpenses: SerializableExpense[];
-      if (recurringOnly) {
-        const perMonth = await Promise.all(monthKeys.map((m) => fetchMonthExpenses(user.id, m)));
-        allExpenses = perMonth.flat().filter(isRecurringExpense);
-        setMonths(monthStatsFromExpenses(
-          allExpenses.filter((expense) => expense.currency === currency),
-          monthKeys,
-        ));
-        // The foreign note must describe THIS view, not the unfiltered one before it
-        setForeign(groupByCurrency(allExpenses.filter((expense) => expense.currency !== currency)));
-      } else {
-        const [stats, m0, m1] = await Promise.all([
-          fetchLastNMonths(user.id, period),
-          fetchMonthExpenses(user.id, format(new Date(), 'yyyy-MM')),
-          fetchMonthExpenses(user.id, format(subMonths(new Date(), 1), 'yyyy-MM')),
-        ]);
-        // Charts plot one currency; foreign spend is surfaced as a note
-        setMonths(stats.map((m) => toOwnCurrency(m, currency)));
-        setForeign(foreignTotals(stats, currency));
-        allExpenses = [...m0, ...m1];
-      }
-      const chartExpenses = allExpenses.filter((expense) => expense.currency === currency);
+  useEffect(() => {
+    if (!userId || isFamilyView) return;
+    let cancelled = false;
+    loadReport({ userId, range, currency, weekStart, recurringOnly, now: new Date() })
+      .then((data) => { if (!cancelled) setResult({ key: requestKey, data }); })
+      .catch(() => { if (!cancelled) setResult({ key: requestKey, data: null }); });
+    return () => { cancelled = true; };
+  }, [userId, range, currency, weekStart, recurringOnly, isFamilyView, requestKey]);
 
-      // Build current week: 7 days starting from weekStart
-      const today = new Date();
-      const weekStartDay = weekStart === 'monday' ? 1 : 0;
-      const weekBegin = startOfWeek(today, { weekStartsOn: weekStartDay as 0 | 1 });
+  const familyMonthKeys = useMemo(() => reportMonthKeys(range, new Date()), [range]);
 
-      const points: DowPoint[] = Array.from({ length: 7 }, (_, i) => {
-        const day = addDays(weekBegin, i);
-        const isoDate = format(day, 'yyyy-MM-dd');
-        const dayTotal = chartExpenses
-          .filter((e) => toLocalDateKey(e.date) === isoDate)
-          .reduce((s, e) => s + e.amount, 0);
-        return {
-          name: format(day, 'EEE', { locale: dfLocale }),
-          shortDate: format(day, 'd MMM', { locale: dfLocale }),
-          isoDate,
-          amount: Math.round(dayTotal),
-        };
-      });
-      setDowData(points);
-    } finally { setLoading(false); }
-  }, [user, period, weekStart, dfLocale, recurringOnly, currency]);
+  const controls = (
+    <>
+      <h1 className="sr-only">{t('nav.reports')}</h1>
+      <div role="group" aria-label={t('analytics.period')} className="-mx-4 flex gap-2 overflow-x-auto px-4 scrollbar-none [&::-webkit-scrollbar]:hidden lg:mx-0 lg:px-0">
+        {REPORT_RANGES.map((value) => (
+          <button key={value} type="button" onClick={() => setRange(value)} aria-pressed={range === value} className={chip(range === value)}>
+            {t(RANGE_LABELS[value])}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {familyAvailable && (
+          <div className="inline-flex rounded-full bg-muted p-0.5">
+            {(['mine', 'family'] as const).map((m) => (
+              <button key={m} type="button" onClick={() => setViewMode(m)} aria-pressed={viewMode === m} className={chip(viewMode === m)}>
+                {m === 'mine' ? t('expenses.viewMine') : t('expenses.viewFamily')}
+              </button>
+            ))}
+          </div>
+        )}
+        {!isFamilyView && (
+          <button
+            type="button"
+            onClick={() => setRecurringOnly((v) => !v)}
+            aria-pressed={recurringOnly}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold transition-colors ${recurringOnly ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'}`}
+          >
+            <StickerIcon icon="refund" color="currentColor" className="h-3.5 w-3.5" />
+            {t('analytics.recurringOnly')}
+          </button>
+        )}
+      </div>
+    </>
+  );
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the fetch starts here; this app has no server loader, everything comes from Firestore on the client
-  useEffect(() => { load(); }, [load]);
+  const shell = (body: React.ReactNode) => (
+    <div className="flex flex-col gap-4 px-4 pb-8 pt-4 lg:px-0 lg:pt-0">
+      {controls}
+      {body}
+    </div>
+  );
 
-  const trendData = months.map((m) => ({ name: m.month.slice(5), expenses: m.totalExpenses, income: m.totalIncome }));
+  if (isFamilyView) return shell(<FamilyAnalyticsView monthKeys={familyMonthKeys} />);
 
-  // Analytics aggregates by categoryId only — folderId is UI-only and must not affect domain layer
-  const topCats = aggregateTopCategories(months, categories, 6);
+  if (result?.key !== requestKey) {
+    return shell(
+      <div className="flex justify-center py-16">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" />
+      </div>,
+    );
+  }
 
-  // The whole period, not the sum of the top rows: with more than six categories
-  // that understated the «total» card and overstated every share.
-  const totalSpend = months.reduce((s, m) => s + m.totalExpenses, 0);
-  const thisMonth = months[months.length - 1];
-  const lastMonth = months[months.length - 2];
-  const momChange = thisMonth && lastMonth && lastMonth.totalExpenses > 0
-    ? ((thisMonth.totalExpenses - lastMonth.totalExpenses) / lastMonth.totalExpenses) * 100
-    : null;
-  const nonZero = months.filter((m) => m.totalExpenses > 0);
-  const avgMonthly = nonZero.length ? nonZero.reduce((s, m) => s + m.totalExpenses, 0) / nonZero.length : 0;
-  const bestMonth = months.length ? months.reduce((best, m) => m.totalIncome - m.totalExpenses > (best.totalIncome - best.totalExpenses) ? m : best, months[0]) : null;
-
-  const hasTrendData = trendData.some((d) => d.expenses > 0 || d.income > 0);
-  const hasDowData = dowData.some((d) => d.amount > 0);
-
-  const daysInMonth = new Date().getDate();
-  const avgDaily = daysInMonth > 0 ? (thisMonth?.totalExpenses ?? 0) / daysInMonth : 0;
-
-  // Avg daily per month for comparison chart
-  const avgDailyByMonth = months.map((m) => {
-    const daysInM = daysCountedInMonth(m.month, new Date());
-    return { name: m.month.slice(5), avgDay: daysInM > 0 ? Math.round(m.totalExpenses / daysInM) : 0 };
-  });
-
-  const viewToggle = familyAvailable ? (
-    <div className="inline-flex self-start rounded-full bg-muted p-0.5">
-      {(['mine', 'family'] as const).map((m) => (
-        <button
-          key={m}
-          onClick={() => setViewMode(m)}
-          className={`min-h-11 rounded-full px-4 text-sm font-bold transition-colors ${viewMode === m ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground'}`}
-          aria-pressed={viewMode === m}
-        >
-          {m === 'mine' ? t('expenses.viewMine') : t('expenses.viewFamily')}
+  if (!result.data) {
+    return shell(
+      <div role="alert" className="flex flex-col items-center gap-4 py-12 text-center">
+        <p className="font-medium">{t('analytics.loadFailed')}</p>
+        <button type="button" onClick={() => setReload((n) => n + 1)} className="min-h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground">
+          {t('common.retry')}
         </button>
-      ))}
-    </div>
-  ) : null;
+      </div>,
+    );
+  }
 
-  // Expense-side filter: «only what a template generates». Off by default —
-  // it changes what every chart below is counting.
-  const recurringToggle = (
-    <button
-      onClick={() => setRecurringOnly((v) => !v)}
-      aria-pressed={recurringOnly}
-      className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-full px-3.5 text-[13px] font-bold transition-colors"
-      style={{
-        background: recurringOnly ? 'hsl(var(--primary) / .12)' : 'hsl(var(--card))',
-        color: recurringOnly ? 'hsl(var(--primary))' : 'hsl(var(--muted-foreground))',
-        boxShadow: recurringOnly ? 'none' : '0 1px 3px rgba(61,44,31,.06)',
-      }}
-    >
-      <StickerIcon
-        icon="refund"
-        color={recurringOnly ? 'hsl(var(--primary))' : 'hsl(var(--muted-foreground))'}
-        className="h-3.5 w-3.5"
-      />
-      {t('analytics.recurringOnly')}
-    </button>
-  );
+  const { months, previous, foreign, week } = result.data;
+  const now = new Date();
+  const single = months.length === 1;
+  const spent = months.reduce((sum, m) => sum + m.totalExpenses, 0);
+  const income = months.reduce((sum, m) => sum + m.totalIncome, 0);
+  const rawBalance = income - spent;
+  const balance = Math.abs(rawBalance) < 0.005 ? 0 : rawBalance;
 
-  // Period selector (shared)
-  const periodSelector = (
-    <div className="flex gap-2 flex-wrap">
-      {([1, 3, 6, 9, 12] as Period[]).map((p) => (
-        <button
-          key={p}
-          onClick={() => setPeriod(p)}
-          className="min-h-11 rounded-full px-4 text-sm font-extrabold transition-all border-0"
-          aria-pressed={period === p}
-          style={{
-            background: period === p ? 'hsl(var(--primary))' : 'hsl(var(--card))',
-            color: period === p ? 'hsl(var(--primary-foreground))' : 'hsl(var(--foreground))',
-            boxShadow: period === p ? '0 4px 12px hsl(var(--primary) / .3)' : '0 1px 3px rgba(61,44,31,.06)',
-          }}
-        >
-          {p} {t('analytics.months')}
-        </button>
-      ))}
-    </div>
-  );
+  if (spent <= 0 && income <= 0 && foreign.length === 0) {
+    return shell(
+      <div className="flex flex-col items-center py-12 text-center">
+        <BarChart2 className="mx-auto mb-3 h-9 w-9 text-muted-foreground" strokeWidth={1.6} />
+        <p className="font-medium">{t('stats.noData')}</p>
+        {!recurringOnly && (
+          <Link href="/expenses/new" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground">
+            {t('home.addExpense')}
+          </Link>
+        )}
+      </div>,
+    );
+  }
 
-  const mobileHeroCard = (
-    <div className="rounded-[22px] bg-card p-5" style={{ boxShadow: '0 2px 6px rgba(61,44,31,.04)' }}>
-      <p className="text-xs font-extrabold text-muted-foreground uppercase tracking-[.08em]">{t('analytics.avgDay')}</p>
-      <p className="text-[36px] font-black tabular-nums text-foreground mt-1 leading-none tracking-tight">
-        {formatAmount(avgDaily, currency)}
-      </p>
-      {momChange !== null && (
-        <p className={`text-[13px] font-bold mt-2 ${momChange > 0 ? 'text-destructive' : 'text-emerald-500'}`}>
-          {momChange > 0 ? '↑' : '↓'} {Math.abs(momChange).toFixed(0)}% {t('analytics.vsLastMonth')}
-        </p>
-      )}
-    </div>
-  );
+  const perDay = (m: { month: string; totalExpenses: number }) => m.totalExpenses / daysCountedInMonth(m.month, now);
+  // Daily averages, not totals: three days of this month against the whole of
+  // the last one always read as a huge saving.
+  const previousPerDay = previous ? perDay(previous) : 0;
+  const change = single && previousPerDay > 0 ? Math.round((perDay(months[0]) / previousPerDay - 1) * 100) : null;
+  const monthsWithSpend = months.filter((m) => m.totalExpenses > 0).length;
 
-  const statCards = (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      {/* Bento hero card — spans 2 cols on desktop */}
-      <div className="col-span-2 rounded-[22px] bg-card p-5 shadow-sm hover:scale-[1.01] transition-transform cursor-default"
-        style={{ boxShadow: '0 2px 8px rgba(61,44,31,.06)' }}>
-        <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-[.08em]">{t('analytics.avgMonth')}</p>
-        <p className="text-[28px] font-black tabular-nums mt-1 leading-none tracking-tight">{formatAmount(avgMonthly, currency)}</p>
-        {momChange !== null && (
-          <p className={`text-[12px] font-bold mt-1.5 ${momChange > 0 ? 'text-destructive' : 'text-emerald-500'}`}>
-            {momChange > 0 ? '↑' : '↓'} {Math.abs(momChange).toFixed(1)}% {t('analytics.vsLastMonth')}
+  const rows = aggregateTopCategories(months, categories)
+    .map((c) => ({ catId: c.catId, name: t.cat(c.name), amount: c.total, color: c.color, icon: c.icon }));
+  // The list shows every category; only the chart folds the smallest into one slice
+  const pieData = pieSlices(rows, 8, (amount) => ({
+    catId: '__rest', name: t('stats.restCategories'), amount, color: '#9CA3AF', icon: 'box',
+  }));
+  const weekPoints = week.map(({ isoDate, amount }) => ({
+    isoDate,
+    amount: Math.round(amount),
+    name: format(parseISO(isoDate), 'EEEEEE', { locale: dfLocale }),
+    shortDate: format(parseISO(isoDate), 'd MMM', { locale: dfLocale }),
+  }));
+
+  return shell(
+    <>
+      <section className={card} aria-label={t('stats.expenses')}>
+        <p className="text-xs font-bold text-muted-foreground">{t('stats.expenses')}</p>
+        <p data-testid="report-spent" className="mt-1 text-[34px] font-black leading-none tracking-tight tabular-nums">{formatAmount(spent, currency)}</p>
+        {!recurringOnly && spent > 0 && (
+          <p className="mt-2 text-[13px] font-semibold text-muted-foreground">
+            {single
+              ? t('analytics.perDay', { amount: formatAmount(Math.round(perDay(months[0])), currency) })
+              : t('analytics.perMonth', { amount: formatAmount(Math.round(spent / Math.max(1, monthsWithSpend)), currency) })}
+            {change !== null && change !== 0 && (
+              <span className={change > 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400'}>
+                {' · '}{t(change > 0 ? 'analytics.moreThanPrevious' : 'analytics.lessThanPrevious', { p: Math.abs(change) })}
+              </span>
+            )}
           </p>
         )}
-      </div>
-      <div className="rounded-[22px] border border-border bg-card p-4 hover:scale-[1.02] transition-transform cursor-default">
-        <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-[.06em]">{t('analytics.totalSpendPeriod').replace('{n}', String(period))}</p>
-        <p className="text-lg font-black tabular-nums mt-1.5">{formatAmount(totalSpend, currency)}</p>
-      </div>
-      <div className="rounded-[22px] border border-border bg-card p-4 hover:scale-[1.02] transition-transform cursor-default">
-        <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-[.06em]">{t('analytics.bestMonth')}</p>
-        <p className="text-lg font-black mt-1.5 text-emerald-500">{bestMonth ? bestMonth.month.slice(5) : '—'}</p>
-      </div>
-    </div>
-  );
-
-  const avgDailyChart = avgDailyByMonth.some((d) => d.avgDay > 0) && (
-    <div className="rounded-[22px] border border-border bg-card p-4 hover:scale-[1.005] transition-transform" style={{ boxShadow: '0 2px 8px rgba(61,44,31,.04)' }}>
-      <h2 className="text-sm font-bold mb-3">{t('analytics.avgDayByMonth')}</h2>
-      <AvgDailyChart data={avgDailyByMonth} currency={currency} seriesLabel={t('analytics.avgDay')} />
-    </div>
-  );
-
-  const trendChart = hasTrendData && (
-    <div className="rounded-[22px] border border-border bg-card p-4 hover:scale-[1.005] transition-transform" style={{ boxShadow: '0 2px 8px rgba(61,44,31,.04)' }}>
-      <h2 className="text-sm font-bold mb-3">{t('analytics.trend')}</h2>
-      <TrendChart
-        data={trendData}
-        currency={currency}
-        incomeLabel={t('stats.income')}
-        expensesLabel={t('stats.expenses')}
-      />
-    </div>
-  );
-
-  const topCatsCard = topCats.length > 0 && (
-    <div className="rounded-[22px] border border-border bg-card p-4 hover:scale-[1.005] transition-transform" style={{ boxShadow: '0 2px 8px rgba(61,44,31,.04)' }}>
-      <h2 className="text-sm font-bold mb-3">{t('analytics.topCategories')}</h2>
-      <div className="flex flex-col gap-2.5">
-        {[...topCats].sort((a, b) => b.total - a.total).map(({ catId, total, name, color, icon }) => {
-          const pct = totalSpend > 0 ? (total / totalSpend) * 100 : 0;
-          return (
-            <div key={catId} className="group">
-              <div className="flex items-center gap-2 mb-1.5">
-                <div className="h-7 w-7 flex shrink-0 items-center justify-center rounded-[10px]" style={{ backgroundColor: `${color}20` }}>
-                  <StickerIcon icon={icon} color={color} className="h-4 w-4" />
-                </div>
-                <span className="flex-1 text-[13px] font-semibold truncate">{t.cat(name)}</span>
-                <span className="text-[13px] font-black tabular-nums">{formatAmount(total, currency)}</span>
-                <span className="text-[11px] font-bold text-muted-foreground w-8 text-right">{pct.toFixed(0)}%</span>
-              </div>
-              <div className="h-2 rounded-full bg-muted overflow-hidden">
-                <div className="h-full rounded-full transition-all duration-300" style={{ width: `${pct}%`, backgroundColor: color }} />
-              </div>
+        {!recurringOnly && (
+          <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3">
+            <div>
+              <dt className="text-xs font-bold text-muted-foreground">{t('stats.income')}</dt>
+              <dd className="text-base font-black tabular-nums text-emerald-600 dark:text-emerald-400">{formatAmount(income, currency)}</dd>
             </div>
-          );
-        })}
-      </div>
-    </div>
-  );
+            <div>
+              <dt className="text-xs font-bold text-muted-foreground">{t('stats.balance')}</dt>
+              <dd className={`text-base font-black tabular-nums ${balance < 0 ? 'text-destructive' : ''}`}>
+                {balance > 0 ? '+' : balance < 0 ? '-' : ''}{formatAmount(Math.abs(balance), currency)}
+              </dd>
+            </div>
+          </dl>
+        )}
+        {foreign.length > 0 && (
+          <p className="mt-3 text-xs font-bold text-muted-foreground">
+            {t('analytics.otherCurrencies')} {formatCurrencyTotals(foreign, { sign: '-', fallback: currency })}
+          </p>
+        )}
+      </section>
 
-  // Custom DOW tooltip for recharts
-  const dowChart = (
-    <div className="rounded-[22px] border border-border bg-card p-4 hover:scale-[1.005] transition-transform" style={{ boxShadow: '0 2px 8px rgba(61,44,31,.04)' }}>
-      <h2 className="text-sm font-bold mb-3">{t('analytics.byDow')}</h2>
-      <DowChart data={dowData} currency={currency} />
-    </div>
-  );
-
-  if (isFamilyView) {
-    return (
-      <div className="flex flex-col gap-4 px-4 pt-5 pb-8 lg:px-0 lg:pt-0">
-        <h1 className="text-xl font-bold lg:hidden">{t('analytics.title')}</h1>
-        {viewToggle}
-        {periodSelector}
-        <FamilyAnalyticsView period={period} />
-      </div>
-    );
-  }
-
-  if (loading) {
-    return (
-      <div className="flex justify-center py-20">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" />
-      </div>
-    );
-  }
-
-  if (topCats.length === 0) {
-    return (
-      <div className="flex flex-col gap-4 px-4 pt-5 pb-8 lg:px-0 lg:pt-0">
-        <h1 className="text-xl font-bold lg:hidden">{t('analytics.title')}</h1>
-        {viewToggle}
-        {periodSelector}
-        {recurringToggle}
-        {statCards}
-        <div className="flex flex-col items-center py-12 text-center">
-          <TrendingUp className="mx-auto mb-3 h-9 w-9 text-muted-foreground" strokeWidth={1.6} />
-          <p className="font-medium">{t('analytics.noData')}</p>
-          <p className="text-sm text-muted-foreground mt-1">{t('analytics.addMore')}</p>
-          <button type="button" onClick={() => router.push('/expenses/new')} className="mt-5 min-h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground">
-            {t('home.addExpense')}
-          </button>
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start">
+        {rows.length > 0 && (
+          <section className={card}>
+            <h2 className="mb-3 text-sm font-bold">{t('stats.byCategory')}</h2>
+            <CategoryPie data={pieData} currency={currency} height={210} outerRadius={88} innerRadius={62} />
+            <div className="mt-3">
+              {/* A monthly limit says nothing about several months, or about one kind of expense */}
+              <ReportCategoryList rows={rows} total={spent} currency={currency} showLimits={single && !recurringOnly} />
+            </div>
+          </section>
+        )}
+        <div className="flex flex-col gap-4">
+          {!single && (
+            <section className={card}>
+              <h2 className="mb-3 text-sm font-bold">{t('analytics.trend')}</h2>
+              <MonthBars
+                data={months.map((m) => ({ name: m.month.slice(5), expenses: m.totalExpenses, income: m.totalIncome }))}
+                currency={currency}
+                expensesLabel={t('stats.expenses')}
+                incomeLabel={t('stats.income')}
+              />
+            </section>
+          )}
+          {!single && !recurringOnly && spent > 0 && (
+            <section className={card}>
+              <h2 className="mb-3 text-sm font-bold">{t('analytics.avgDayByMonth')}</h2>
+              <AvgDailyChart
+                data={months.map((m) => ({ name: m.month.slice(5), avgDay: Math.round(perDay(m)) }))}
+                currency={currency}
+                seriesLabel={t('analytics.avgDay')}
+              />
+            </section>
+          )}
+          {weekPoints.some((d) => d.amount > 0) && (
+            <section className={card}>
+              <h2 className="mb-3 text-sm font-bold">{t('analytics.byDow')}</h2>
+              <DowChart data={weekPoints} currency={currency} />
+            </section>
+          )}
         </div>
       </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-4 px-4 pt-5 pb-8 lg:px-0 lg:pt-0">
-      <h1 className="text-xl font-bold lg:hidden">{t('analytics.title')}</h1>
-
-      {viewToggle}
-
-      {periodSelector}
-
-      {recurringToggle}
-
-      {foreign.length > 0 && !recurringOnly && (
-        <p style={{ fontSize: 12, fontWeight: 700, color: 'hsl(var(--muted-foreground))' }}>
-          {t('analytics.otherCurrencies')} {formatCurrencyTotals(foreign, { sign: '-', fallback: currency })}
-        </p>
-      )}
-
-      {statCards}
-
-      {/* ── MOBILE layout ── */}
-      <div className="lg:hidden flex flex-col gap-4">
-        {mobileHeroCard}
-        {/* Trend: custom bars */}
-        {hasTrendData && (() => {
-          const maxV = Math.max(...trendData.map((d) => d.expenses), 1);
-          return (
-            <div>
-              <p className="text-[17px] font-extrabold text-foreground mb-2.5">{t('analytics.trend')}</p>
-              <div role="img" aria-label={t('analytics.trendSummary', { n: trendData.length })} className="rounded-[22px] bg-card px-4 py-5" style={{ boxShadow: '0 2px 6px rgba(61,44,31,.04)' }}>
-                <div className="flex items-flex-end gap-2.5" style={{ height: 130, alignItems: 'flex-end' }}>
-                  {trendData.map((d, i) => (
-                    <div key={i} className="flex-1 flex flex-col items-center gap-1.5">
-                      <div
-                        className="w-full rounded-[10px_10px_6px_6px]"
-                        style={{ height: Math.max(6, (d.expenses / maxV) * 110), background: i === trendData.length - 1 ? 'hsl(var(--primary))' : 'hsl(var(--primary) / .3)' }}
-                      />
-                      <span className="text-xs font-bold text-muted-foreground">{d.name}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-        {/* DOW: current week bars with dates */}
-        {(() => {
-          const maxV = Math.max(...dowData.map((d) => d.amount), 1);
-          const peakDay = hasDowData ? dowData.reduce((best, d) => d.amount > best.amount ? d : best, dowData[0]) : null;
-          return (
-            <div>
-              <p className="text-[17px] font-extrabold text-foreground mb-2.5">{t('analytics.byDow')}</p>
-              <div role="img" aria-label={t('analytics.weekSummary')} className="rounded-[22px] bg-card px-4 py-5" style={{ boxShadow: '0 2px 6px rgba(61,44,31,.04)' }}>
-                <div className="flex items-flex-end gap-2" style={{ height: 100, alignItems: 'flex-end' }}>
-                  {dowData.map((d, i) => (
-                    <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                      <div
-                        className="w-full rounded-[8px_8px_4px_4px]"
-                        style={{ height: Math.max(4, (d.amount / maxV) * 80), background: '#81B29A' }}
-                      />
-                      <span className="text-xs font-extrabold text-muted-foreground leading-none">{d.name}</span>
-                      <span className="text-[11px] text-muted-foreground leading-none">{format(parseISO(d.isoDate), 'd')}</span>
-                    </div>
-                  ))}
-                </div>
-                {peakDay && hasDowData && (
-                  <p className="text-[12px] font-semibold text-muted-foreground text-center mt-3">
-                    {t('analytics.peakPrefix')} {peakDay.name} ({peakDay.shortDate})
-                  </p>
-                )}
-              </div>
-            </div>
-          );
-        })()}
-        {/* Avg daily by month */}
-        {avgDailyByMonth.some((d) => d.avgDay > 0) && (() => {
-          const maxV = Math.max(...avgDailyByMonth.map((d) => d.avgDay), 1);
-          return (
-            <div>
-              <p className="text-[17px] font-extrabold text-foreground mb-2.5">{t('analytics.avgDayByMonth')}</p>
-              <div role="img" aria-label={t('analytics.averageSummary')} className="rounded-[22px] bg-card px-4 py-5" style={{ boxShadow: '0 2px 6px rgba(61,44,31,.04)' }}>
-                <div className="flex items-flex-end gap-2.5" style={{ height: 100, alignItems: 'flex-end' }}>
-                  {avgDailyByMonth.map((d, i) => (
-                    <div key={i} className="flex-1 flex flex-col items-center gap-1.5">
-                      <div
-                        className="w-full rounded-[10px_10px_6px_6px]"
-                        style={{ height: Math.max(4, (d.avgDay / maxV) * 80), background: i === avgDailyByMonth.length - 1 ? '#81B29A' : '#81B29A55' }}
-                      />
-                      <span className="text-xs font-bold text-muted-foreground leading-none">{d.name}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-        {/* Top categories: enough context to compare, without turning the card into a report. */}
-        {topCats.length > 0 && (
-          <div>
-            <p className="text-[17px] font-extrabold text-foreground mb-2.5">{t('analytics.topCategories')}</p>
-            <div className="rounded-[22px] bg-card px-4 py-2" style={{ boxShadow: '0 2px 6px rgba(61,44,31,.04)' }}>
-              {[...topCats]
-                .sort((a, b) => b.total - a.total)
-                .slice(0, 3)
-                .map((top, index) => {
-                  const pct = totalSpend > 0 ? (top.total / totalSpend) * 100 : 0;
-                  return (
-                    <div key={top.catId} className={`flex items-center gap-3 py-3 ${index > 0 ? 'border-t border-border/70' : ''}`}>
-                      <div className="h-11 w-11 rounded-[15px] flex items-center justify-center shrink-0" style={{ background: top.color + '22' }}>
-                        <StickerIcon icon={top.icon} color={top.color} className="h-6 w-6" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-extrabold text-foreground truncate">{t.cat(top.name)}</p>
-                        <p className="text-xs font-semibold text-muted-foreground mt-0.5">{t('analytics.pctOfSpending', { p: pct.toFixed(0) })}</p>
-                      </div>
-                      <p className="text-base font-black tabular-nums text-foreground">{formatAmount(top.total, currency)}</p>
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ── DESKTOP layout ── */}
-      <div className="hidden lg:flex flex-col gap-4">
-        {(hasTrendData || topCats.length > 0) && (
-          <div className="grid grid-cols-3 gap-4 items-start">
-            <div className="col-span-2 flex flex-col gap-4">
-              {trendChart}
-              {avgDailyChart}
-              {dowChart}
-            </div>
-            <div>{topCatsCard}</div>
-          </div>
-        )}
-      </div>
-    </div>
+    </>,
   );
 }
-
-/**
- * Recharts clones this element and injects `active`/`payload`/`label`, so it
- * lives at module scope: a component defined inside the page would be a new
- * type on every render and remount the tooltip each time.
- */

@@ -10,14 +10,12 @@ import { SectionTabs } from './SectionTabs';
 import { UpdateBanner } from './UpdateBanner';
 import { AddDrawer } from '@/features/quickadd/components/AddDrawer';
 import { ChatHeader } from '@/features/chat/components/ChatHeader';
-import { MenuOverlay } from '@/features/chat/components/MenuOverlay';
 import { NotificationsPanel } from '@/features/notifications/components/NotificationsPanel';
 import { DesktopChatLayout } from '@/features/chat/desktop/DesktopChatLayout';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isChat = pathname === '/home';
-  const [menuOpen, setMenuOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
 
   // One tree, not two hidden by CSS. `display: none` stops painting, not React:
@@ -45,12 +43,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 the full-screen entry sheets under the header. */}
             {children}
           </main>
-          <MobileBottomNav onMore={() => setMenuOpen(true)} />
-          {menuOpen && (
-            <div className="fixed inset-0 z-50">
-              <MenuOverlay onClose={() => setMenuOpen(false)} />
-            </div>
-          )}
+          <MobileBottomNav />
         </div>
         {bell}
       </>

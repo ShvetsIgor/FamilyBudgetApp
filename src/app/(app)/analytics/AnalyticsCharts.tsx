@@ -7,11 +7,11 @@
  * sit below the stat cards with nothing to draw until the Firestore round trips
  * finish. Importing them from the page made that 100 kB block first paint;
  * `next/dynamic` in page.tsx lets it arrive alongside the data instead. Keeping
- * all three in ONE module means one lazy chunk, not three.
+ * all of them in ONE module means one lazy chunk, not three.
  */
 
 import {
-  AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
 import { formatAmount } from '@/shared/utils/currency';
 import type { Currency } from '@/shared/types';
@@ -45,32 +45,44 @@ export function AvgDailyChart({ data, currency, seriesLabel }: {
   );
 }
 
-export function TrendChart({ data, currency, incomeLabel, expensesLabel }: {
-  data: { name: string; expenses: number; income: number }[];
+export function CategoryPie({ data, currency, height, outerRadius, innerRadius }: {
+  data: { catId: string; name: string; amount: number; color: string }[];
   currency: Currency;
-  incomeLabel: string;
-  expensesLabel: string;
+  height: number;
+  outerRadius: number;
+  innerRadius: number;
 }) {
   return (
-    <ResponsiveContainer width="100%" height={200}>
-      <AreaChart data={data}>
-        <defs>
-          <linearGradient id="incomeGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="#10b981" stopOpacity={0.18} />
-            <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-          </linearGradient>
-          <linearGradient id="expenseGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="#ef4444" stopOpacity={0.18} />
-            <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
-          </linearGradient>
-        </defs>
+    <ResponsiveContainer width="100%" height={height}>
+      <PieChart>
+        <Pie
+          data={data} dataKey="amount" nameKey="name" cx="50%" cy="50%"
+          outerRadius={outerRadius} innerRadius={innerRadius} paddingAngle={2}
+        >
+          {data.map((entry) => <Cell key={entry.catId} fill={entry.color} />)}
+        </Pie>
+        <Tooltip formatter={(value) => formatAmount(value as number, currency)} contentStyle={tooltipStyle} />
+      </PieChart>
+    </ResponsiveContainer>
+  );
+}
+
+export function MonthBars({ data, currency, expensesLabel, incomeLabel }: {
+  data: { name: string; expenses: number; income: number }[];
+  currency: Currency;
+  expensesLabel: string;
+  incomeLabel: string;
+}) {
+  return (
+    <ResponsiveContainer width="100%" height={180}>
+      <BarChart data={data} barGap={4}>
         <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
         <XAxis dataKey="name" tick={TICK} />
         <YAxis tick={TICK} width={45} />
         <Tooltip formatter={(value) => formatAmount(value as number, currency)} contentStyle={tooltipStyle} />
-        <Area dataKey="income" name={incomeLabel} stroke="#10b981" strokeWidth={2} fill="url(#incomeGrad)" dot={false} />
-        <Area dataKey="expenses" name={expensesLabel} stroke="#ef4444" strokeWidth={2} fill="url(#expenseGrad)" dot={false} />
-      </AreaChart>
+        <Bar dataKey="expenses" name={expensesLabel} fill="hsl(var(--destructive))" radius={[4, 4, 0, 0]} />
+        <Bar dataKey="income" name={incomeLabel} fill="#10b981" radius={[4, 4, 0, 0]} />
+      </BarChart>
     </ResponsiveContainer>
   );
 }
@@ -109,7 +121,7 @@ export function DowChart({ data, currency }: { data: DowPoint[]; currency: Curre
         <XAxis dataKey="name" tick={TICK} />
         <YAxis tick={TICK} width={45} />
         <Tooltip content={<DowTooltip points={data} currency={currency} />} />
-        <Bar dataKey="amount" name="Spent" fill="hsl(var(--primary))" radius={[3, 3, 0, 0]} />
+        <Bar dataKey="amount"  fill="hsl(var(--primary))" radius={[3, 3, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   );

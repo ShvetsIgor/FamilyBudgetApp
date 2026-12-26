@@ -12,12 +12,20 @@ test('each place has one way in on a phone', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Clear chat' })).toHaveCount(0);
   await expect(page.getByText('Verify your email')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'More' }).click();
-  await expect(page.getByRole('dialog', { name: 'More' }).getByRole('link')).toHaveText(['Statistics', 'Analytics', 'Categories', 'Settings']);
-  await page.keyboard.press('Escape');
+  // No menu: reports have a tab, settings a gear, categories live inside settings
+  const tabBar = page.getByRole('navigation', { name: 'Primary navigation' });
+  await expect(page.getByRole('button', { name: 'More' })).toHaveCount(0);
+  await tabBar.getByRole('link', { name: 'Reports' }).click();
+  await expect(page).toHaveURL(/\/analytics$/);
+  await expect(tabBar.getByRole('link', { name: 'Reports' })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible();
+  await page.locator('main a[href="/categories"]').click();
+  await page.getByRole('link', { name: 'Back to settings' }).click();
+  await expect(page).toHaveURL(/\/account$/);
 
   // Income sits beside expenses under the same tab, and Add follows the list
-  const tabBar = page.getByRole('navigation', { name: 'Primary navigation' });
   await tabBar.getByRole('link', { name: 'Transactions' }).click();
   const lists = page.getByRole('navigation', { name: 'Transactions' });
   await lists.getByRole('link', { name: 'Income' }).click();

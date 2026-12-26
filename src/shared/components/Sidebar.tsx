@@ -22,7 +22,7 @@ const NAV_SECTIONS = [
       { href: '/expenses', icon: List, labelKey: 'nav.transactions' },
       { href: '/income', icon: Banknote, labelKey: 'nav.income' },
       { href: '/budget', icon: Wallet, labelKey: 'nav.budget' },
-      { href: '/analytics', icon: BarChart2, labelKey: 'nav.analytics' },
+      { href: '/analytics', icon: BarChart2, labelKey: 'nav.reports' },
     ],
   },
   {

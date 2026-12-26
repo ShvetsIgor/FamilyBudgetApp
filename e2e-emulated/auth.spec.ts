@@ -27,9 +27,11 @@ test.describe('authenticated flows (emulated)', () => {
     await page.reload();
     await expect(page).toHaveURL(/\/budget$/);
     await expect(page.locator('#login-email')).toHaveCount(0);
-    // The budget mode selector is always rendered on this page.
+    // The current mode is one line; the choice opens on request
     await expect(page.getByText('Auto-calc').first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('Monthly limit').first()).toBeVisible();
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Change' }).click();
+    await expect(page.getByRole('radio', { name: /Monthly limit/ })).toBeVisible();
   });
 
   test('two accounts in one browser stay isolated (no data leak)', async ({ page }) => {

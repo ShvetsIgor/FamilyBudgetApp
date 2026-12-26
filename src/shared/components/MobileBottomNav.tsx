@@ -1,22 +1,18 @@
 'use client';
 
-import { MessageCircle, ReceiptText, PlusCircle, WalletCards, Menu } from 'lucide-react';
+import { MessageCircle, ReceiptText, PlusCircle, WalletCards, BarChart2 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useT } from '@/shared/hooks/useT';
 import { cn } from '@/shared/utils/cn';
 import { PLAN_ROUTES, TRANSACTION_ROUTES, inRoutes } from './SectionTabs';
 
-interface MobileBottomNavProps {
-  onMore: () => void;
-}
-
 /**
  * iOS-style tab bar: five equal, flat items — no raised centre button (that
  * is a Material FAB pattern and made the bar look busy), no per-item nudging.
  * Translucent surface + hairline top border, 44pt targets, safe-area inset.
  */
-export function MobileBottomNav({ onMore }: MobileBottomNavProps) {
+export function MobileBottomNav() {
   const pathname = usePathname();
   const router = useRouter();
   const t = useT();
@@ -32,6 +28,7 @@ export function MobileBottomNav({ onMore }: MobileBottomNavProps) {
     { key: 'expenses', icon: ReceiptText, label: t('nav.transactions'), href: '/expenses', active: isTransactions },
     { key: 'add', icon: PlusCircle, label: t('nav.add'), href: addsIncome ? '/income/new' : '/expenses/new', active: false },
     { key: 'plan', icon: WalletCards, label: t('nav.plan'), href: '/budget', active: isPlan },
+    { key: 'reports', icon: BarChart2, label: t('nav.reports'), href: '/analytics', active: inRoutes(pathname, ['/analytics']) },
   ];
 
   const itemClass = (active: boolean) => cn(
@@ -76,10 +73,6 @@ export function MobileBottomNav({ onMore }: MobileBottomNavProps) {
           </Link>
         ),
       )}
-      <button type="button" onClick={onMore} className={itemClass(false)} aria-label={t('nav.more')}>
-        <Menu className="h-[25px] w-[25px]" strokeWidth={1.9} />
-        <span className="truncate">{t('nav.more')}</span>
-      </button>
     </nav>
   );
 }

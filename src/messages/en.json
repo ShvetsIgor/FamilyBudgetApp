@@ -40,8 +40,6 @@
     "overview": "Overview",
     "transactions": "Transactions",
     "expenses": "Expenses",
-    "statistics": "Statistics",
-    "analytics": "Analytics",
     "income": "Income",
     "categories": "Categories",
     "savings": "Savings",
@@ -50,7 +48,9 @@
     "budget": "Budget",
     "plan": "Plan",
     "more": "More",
-    "mobileNavigation": "Primary navigation"
+    "mobileNavigation": "Primary navigation",
+    "reports": "Reports",
+    "backToSettings": "Back to settings"
   },
   "sidebar": {
     "budget": "Budget",
@@ -179,7 +179,6 @@
     "linkedEditError": "To change the amount or date of a savings contribution or recurring payment, delete the entry and add it again from its goal or payment."
   },
   "stats": {
-    "title": "Statistics",
     "income": "Income",
     "expenses": "Expenses",
     "balance": "Balance",
@@ -188,38 +187,35 @@
     "threeMonths": "3 Months",
     "sixMonths": "6 Months",
     "byCategory": "By Category",
-    "addLimit": "+ limit",
     "save": "Save",
     "limitPlaceholder": "Monthly limit (0 to remove)",
-    "noData": "No data for this period",
-    "editHint": "Tap a category limit to edit",
-    "restCategories": "Everything else"
+    "noData": "No entries in this period",
+    "editHint": "Tap a category to set its monthly limit",
+    "restCategories": "Everything else",
+    "twelveMonths": "12 Months",
+    "ofLimit": "of the {limit} limit",
+    "overLimit": "Over the {limit} limit by {amount}"
   },
   "analytics": {
-    "title": "Analytics",
-    "avgMonth": "Avg / month",
-    "vsLastMonth": "vs last month",
     "trend": "Trend by month",
     "topCategories": "Top Categories",
-    "byDow": "Spending by Day of Week",
+    "byDow": "This week by day",
     "noData": "Not enough data yet",
-    "addMore": "Add expenses to see analytics",
-    "totalSpendPeriod": "Total spend ({n}m)",
-    "bestMonth": "Best month",
     "avgDay": "Avg daily spend",
-    "avgDayByMonth": "Avg daily by month",
-    "months": "mo",
-    "peakPrefix": "Spending peak —",
-    "pctOfSpending": "{p}% of spending",
+    "avgDayByMonth": "Average per day by month",
     "familySpent": "Family spent",
     "familyIncome": "Family income",
     "byMember": "By member",
     "trendSummary": "Spending trend across {n} months",
-    "weekSummary": "Spending for each day of the current week",
-    "averageSummary": "Average daily spending by month",
     "mixedCurrencyNote": "Breakdowns below are shown in {currency}; other currencies appear in the totals above.",
     "recurringOnly": "Recurring only",
-    "otherCurrencies": "Not in these charts:"
+    "otherCurrencies": "Not in this report:",
+    "period": "Period",
+    "loadFailed": "Couldn't load the report. Check your connection.",
+    "perDay": "{amount} a day on average",
+    "perMonth": "{amount} a month on average",
+    "moreThanPrevious": "{p}% more than the month before",
+    "lessThanPrevious": "{p}% less than the month before"
   },
   "account": {
     "title": "Settings",
@@ -326,7 +322,7 @@
     "inDays": "In {n}d",
     "noItems": "No recurring payments",
     "noItemsHint": "Add subscriptions, rent, utilities…",
-    "add": "+ Add",
+    "add": "New payment",
     "name": "Name",
     "namePlaceholder": "Netflix, Rent…",
     "amount": "Amount",
@@ -394,7 +390,7 @@
     "history": "History",
     "noGoals": "No savings goals yet",
     "noGoalsHint": "Set a goal and track your progress",
-    "add": "+ New Goal",
+    "add": "New goal",
     "saved": "saved",
     "toGo": "to go",
     "done": "Done!",
@@ -766,7 +762,7 @@
       },
       "tip9": {
         "title": "Family budget",
-        "desc": "Invite your family in Settings → Family. The My / Family toggle on expenses, income, savings and analytics shows the shared budget. React to family expenses and contribute to each other's goals. Secret entries and private goals stay visible only to you.",
+        "desc": "Invite your family in Settings → Family. The My / Family toggle on expenses, income, savings and reports shows the shared budget. React to family expenses and contribute to each other's goals. Secret entries and private goals stay visible only to you.",
         "example": "Settings → Family → Invite"
       },
       "tip10": {
@@ -784,11 +780,6 @@
         "desc": "List purchases in one message, up to five at a time. Each becomes its own expense with its own card.",
         "example": "bread 12, coffee 18"
       }
-    },
-    "menu": {
-      "todaySpent": "spent today",
-      "online": "Family · {n}",
-      "onlyYou": "Just you"
     },
     "confirmClearChat": "Clear the entire chat history? Expenses, incomes and savings will remain.",
     "clearChat": "Clear chat",
@@ -894,7 +885,7 @@
     "allSetHint": "Tap + at the bottom to add your first expense.",
     "quickStart": "Quick start",
     "step1": "1. Add an expense via +",
-    "step2": "2. See analytics in the menu",
+    "step2": "2. See where the money goes in Reports",
     "step3": "3. Set categories in Settings and a budget under Budget",
     "open": "Open app",
     "saving": "Saving…",
@@ -902,17 +893,25 @@
     "themeHint": "You can change the theme and dark mode later in settings"
   },
   "budget": {
-    "autoCalc": "Auto calculation",
     "autoFormula": "({income} income − {spent} spent) ÷ {days} d",
     "perDay": "/ day",
     "perDayShort": "/d",
     "perMonth": "/ mo",
     "noIncome": "No income this month yet. Add it and the budget will be calculated automatically.",
     "saveError": "Couldn't save — check your connection and try again.",
-    "envelopes": "Category envelopes",
-    "envelopesHint": "Set a monthly limit in a category editor — it becomes an envelope here",
+    "envelopes": "Category limits",
+    "envelopesHint": "Tap a category in Categories or Reports and set its monthly limit. This screen then shows how much of it is spent.",
     "manageEnvelopes": "Set category limits",
-    "otherCurrencies": "Also spent:"
+    "otherCurrencies": "Also spent:",
+    "spent": "Spent",
+    "left": "Left",
+    "overspent": "Over budget",
+    "dailyLeft": "Per day from now",
+    "dailyLimit": "Daily limit",
+    "pctOf": "{p}% of {total}",
+    "noLimit": "No limit set yet. Tap “Change” and enter an amount.",
+    "mode": "Mode:",
+    "changeMode": "Change"
   },
   "quickadd": {
     "totalHint": "· total",

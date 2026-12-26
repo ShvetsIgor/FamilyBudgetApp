@@ -1,6 +1,6 @@
 /** Step 1 of the simplification: one way to each place, and a wipe that cannot be tapped by mistake. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import type { SerializableExpense, UserProfile } from '@/shared/types';
 
@@ -16,6 +16,7 @@ import { setUser } from '@/features/auth/store/authSlice';
 import { setExpenses } from '@/features/expenses/store/expensesSlice';
 import { SectionTabs } from '@/shared/components/SectionTabs';
 import { MobileBottomNav } from '@/shared/components/MobileBottomNav';
+import { ChatHeader } from '@/features/chat/components/ChatHeader';
 import { DataCard } from '@/features/account/DataCard';
 
 const at = (pathname: string, ui: React.ReactElement) => {
@@ -47,13 +48,29 @@ describe('SectionTabs', () => {
 describe('MobileBottomNav', () => {
   it.each([['/home', '/expenses/new'], ['/expenses', '/expenses/new'], ['/income', '/income/new'], ['/income/i1', '/income/new']])(
     'Add on %s opens %s', (path, target) => {
-      at(path, <MobileBottomNav onMore={() => {}} />);
+      at(path, <MobileBottomNav />);
       fireEvent.click(screen.getByRole('button', { name: target === '/income/new' ? 'Add income' : 'New Expense' }));
       expect(nav.push).toHaveBeenCalledWith(target);
     });
   it('highlights Transactions for income too', () => {
-    at('/income/i1', <MobileBottomNav onMore={() => {}} />);
+    at('/income/i1', <MobileBottomNav />);
     expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Transactions');
+  });
+  it('ends with Reports, not a menu', () => {
+    at('/analytics', <MobileBottomNav />);
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Chat', 'Transactions', 'Plan', 'Reports']);
+    expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Reports');
+  });
+});
+
+describe('ChatHeader', () => {
+  it('opens Settings from every screen, and Categories lead back to them', () => {
+    at('/home', <ChatHeader />);
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/account');
+    expect(screen.queryByRole('link', { name: 'Back to settings' })).toBeNull();
+    cleanup();
+    at('/categories', <ChatHeader />);
+    expect(screen.getByRole('link', { name: 'Back to settings' })).toHaveAttribute('href', '/account');
   });
 });
 

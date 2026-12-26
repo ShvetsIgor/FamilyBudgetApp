@@ -56,6 +56,7 @@ import { getCurrencySymbol } from '@/shared/utils/currency';
 import { MiniCalendar } from '@/shared/components/MiniCalendar';
 import { normalizeNameKey } from '@/shared/utils/normalizeName';
 import { useT } from '@/shared/hooks/useT';
+import { cn } from '@/shared/utils/cn';
 import { applyKey } from '@/features/expenses/hooks/useSplitEditor';
 import { countOccurrences, monthlyEquivalent, occurrenceDate } from '@/features/recurring/utils/schedule';
 import { recurringFreqOptions, recurringTypeOptions } from '@/features/recurring/utils/labels';
@@ -475,13 +476,14 @@ function RecurringPageInner() {
   return (
     <>
       {/* ── MOBILE ── */}
-      <div className="lg:hidden flex flex-col gap-0 pt-5 pb-24">
-        <div className="px-4 pb-4" style={{ borderBottom: '2px solid hsl(var(--foreground))', background: 'hsl(var(--card))' }}>
-          <p style={{ fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'hsl(var(--muted-foreground))', marginBottom: 8 }}>
-            {t('recurring.title')}
-          </p>
+      <div className="lg:hidden flex flex-col gap-0 pb-8">
+        <div className="px-4 pb-4 pt-4" style={{ borderBottom: '2px solid hsl(var(--foreground))', background: 'hsl(var(--card))' }}>
           {list.length > 0 && headerTotals}
           {typeBreakdown}
+          <button type="button" onClick={openAddForm} className={cn('inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground', list.length > 0 && 'mt-4')}>
+            <Plus size={18} strokeWidth={2.4} />
+            {t('recurring.add')}
+          </button>
         </div>
 
         {candidatesBlock}
@@ -497,15 +499,6 @@ function RecurringPageInner() {
         {list.length > 0 && (
           <div className="divide-y divide-border/20 border-b border-border/30">{listItems}</div>
         )}
-
-        {/* FAB */}
-        <button
-          onClick={openAddForm}
-          className="fixed bottom-24 right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-transform active:scale-95"
-          style={{ background: 'hsl(var(--primary))' }}
-        >
-          <Plus size={24} color="white" />
-        </button>
 
         {/* Full-screen overlay form */}
         {formMode && (

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { format, subMonths } from 'date-fns';
 import { useAppSelector } from '@/store/store';
 import { useT } from '@/shared/hooks/useT';
 import { formatAmount } from '@/shared/utils/currency';
@@ -15,11 +14,11 @@ import {
 } from 'recharts';
 
 /**
- * Family analytics for the given period (months). Aggregates every
+ * Family analytics for the given months (oldest first). Aggregates every
  * member's shared (non-secret) expenses/incomes — same visibility as the
  * Family list views, so secret entries never leak into totals.
  */
-export function FamilyAnalyticsView({ period }: { period: number }) {
+export function FamilyAnalyticsView({ monthKeys }: { monthKeys: string[] }) {
   const t = useT();
   const user = useAppSelector((s) => s.auth.user);
   const members = useAppSelector((s) => s.family.members);
@@ -34,16 +33,17 @@ export function FamilyAnalyticsView({ period }: { period: number }) {
 
   useEffect(() => {
     if (!user || members.length === 0) return;
-    const monthKeys = Array.from({ length: period }, (_, i) =>
-      format(subMonths(new Date(), period - 1 - i), 'yyyy-MM'));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the fetch starts here; this app has no server loader, everything comes from Firestore on the client
     setLoading(true);
+    let cancelled = false;
     setFailed(false);
     fetchFamilyAnalytics(members, monthKeys, user.id, categories, currency)
-      .then(setData)
-      .catch(() => { setData(null); setFailed(true); })
-      .finally(() => setLoading(false));
-  }, [user, members, period, categories, currency, reload]);
+      .then((next) => { if (!cancelled) setData(next); })
+      .catch(() => { if (!cancelled) { setData(null); setFailed(true); } })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    // A slow twelve-month reply must not land under «This month»
+    return () => { cancelled = true; };
+  }, [user, members, monthKeys, categories, currency, reload]);
 
   const retry = () => setReload((n) => n + 1);
 
@@ -99,7 +99,7 @@ export function FamilyAnalyticsView({ period }: { period: number }) {
       )}
 
       {/* Trend */}
-      {hasTrend && (
+      {hasTrend && data.byMonth.length > 1 && (
         <div className={card} style={{ boxShadow: '0 2px 8px rgba(61,44,31,.04)' }}>
           <h2 className="text-sm font-bold mb-3">{t('analytics.trend')}</h2>
           <ResponsiveContainer width="100%" height={200}>

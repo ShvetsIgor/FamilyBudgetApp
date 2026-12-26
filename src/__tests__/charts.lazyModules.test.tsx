@@ -1,5 +1,5 @@
 /**
- * The chart components were lifted out of /analytics and /statistics so recharts
+ * The chart components were lifted out of the reports page so recharts
  * could be loaded lazily. An authenticated walk is not possible on this machine
  * (the Firestore emulator needs Java), so these render the extracted components
  * against fixture data instead — enough to catch a prop that was renamed on one
@@ -11,8 +11,7 @@
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { render } from '@testing-library/react';
-import { AvgDailyChart, TrendChart, DowChart } from '@/app/(app)/analytics/AnalyticsCharts';
-import { CategoryPie, MonthBars } from '@/app/(app)/statistics/StatisticsCharts';
+import { AvgDailyChart, CategoryPie, DowChart, MonthBars } from '@/app/(app)/analytics/AnalyticsCharts';
 
 const ILS = 'ILS' as const;
 
@@ -40,18 +39,6 @@ describe('analytics charts', () => {
     expect(container.querySelector('.recharts-responsive-container')).toBeTruthy();
   });
 
-  it('renders the income/expense trend', () => {
-    const { container } = sized(
-      <TrendChart
-        data={[{ name: '07', expenses: 5000, income: 12000 }]}
-        currency={ILS}
-        incomeLabel="Income"
-        expensesLabel="Expenses"
-      />,
-    );
-    expect(container.querySelector('.recharts-responsive-container')).toBeTruthy();
-  });
-
   it('renders the day-of-week bars', () => {
     const { container } = sized(
       <DowChart
@@ -63,7 +50,7 @@ describe('analytics charts', () => {
   });
 });
 
-describe('statistics charts', () => {
+describe('category and month charts', () => {
   it('renders the category pie', () => {
     const { container } = sized(
       <CategoryPie

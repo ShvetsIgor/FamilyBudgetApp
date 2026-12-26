@@ -1,4 +1,4 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { deleteField, doc, getDoc, setDoc } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
 import { remapLimits } from '../utils/limits';
 
@@ -12,16 +12,9 @@ export async function fetchBudgets(userId: string): Promise<Record<string, numbe
   return (snap.data().limits as Record<string, number>) ?? {};
 }
 
+/** Writes one limit only: rewriting the whole map let two quick edits undo each other. */
 export async function saveBudget(userId: string, categoryId: string, limit: number): Promise<void> {
-  const snap = await getDoc(ref(userId));
-  const current = snap.exists() ? ((snap.data().limits as Record<string, number>) ?? {}) : {};
-  const updated = { ...current };
-  if (limit <= 0) {
-    delete updated[categoryId];
-  } else {
-    updated[categoryId] = limit;
-  }
-  await setDoc(ref(userId), { limits: updated });
+  await setDoc(ref(userId), { limits: { [categoryId]: limit > 0 ? limit : deleteField() } }, { merge: true });
 }
 
 /** Drops a single category's limit (e.g. when the category is hard-deleted). */

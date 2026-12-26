@@ -10,7 +10,12 @@ export function UpdateBanner() {
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
 
-    const handleControllerChange = () => setShow(true);
+    // The very first install also takes control of the page; that is not an update
+    let hadController = !!navigator.serviceWorker.controller;
+    const handleControllerChange = () => {
+      if (hadController) setShow(true);
+      hadController = true;
+    };
 
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
 
@@ -36,8 +41,9 @@ export function UpdateBanner() {
 
   if (!show) return null;
 
+  // In the page's flow: as an overlay it covered the header, bell and settings included
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-3 bg-primary px-4 py-3 text-primary-foreground shadow-lg">
+    <div className="flex shrink-0 items-center justify-between gap-3 bg-primary px-4 py-3 text-primary-foreground">
       <p className="text-sm font-medium">{t('common.updateAvailable')}</p>
       <button
         onClick={() => window.location.reload()}

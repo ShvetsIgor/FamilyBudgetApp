@@ -61,7 +61,7 @@ jobs:
         run: npm ci
 
       - name: Firestore security rules tests
-        run: npx firebase-tools emulators:exec --only firestore --project family-budget-rules-test "npx vitest run --config vitest.rules.config.ts"
+        run: npx --yes firebase-tools@15.22.4 emulators:exec --only firestore --project family-budget-rules-test "npx vitest run --config vitest.rules.config.ts"
 
   e2e:
     runs-on: ubuntu-latest

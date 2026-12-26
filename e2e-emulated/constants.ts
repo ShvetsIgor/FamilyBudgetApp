@@ -28,3 +28,5 @@ export const HEIDI = { email: 'heidi@e2e.test', name: 'Heidi' };
 export const IVY = { email: 'ivy@e2e.test', name: 'Ivy' };
 /** Three small purchases in one category, then a later one in another: the form must offer the first. */
 export const JUDY = { email: 'judy@e2e.test', name: 'Judy' };
+/** One purchase today and nothing else: Home, questions and the return to the app. */
+export const KIM = { email: 'kim@e2e.test', name: 'Kim' };

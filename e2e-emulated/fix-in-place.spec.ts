@@ -17,11 +17,14 @@ async function press(page: Page, keys: string) {
   for (const key of keys) await page.getByRole('button', { name: key, exact: true }).click();
 }
 
-test('undo deletes an expense of a month that is not loaded', async ({ page, request }) => {
+test('an old entry is opened from the chat history and deleted with its card', async ({ page, request }) => {
   await login(page, HEIDI.email);
+  await page.goto('/account/history');
   await expect(page.getByText('old lunch 83')).toBeVisible({ timeout: 15_000 });
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByText('old lunch 83')).toHaveCount(0);
+  await page.getByRole('button', { name: /₪\s?83$/ }).click();
+  await page.waitForURL('**/expenses/heidi-old');
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: /^Delete/ }).first().click();
   await expect.poll(async () => (await docs(request, 'expenses')).filter((d) => d.name.endsWith('/heidi-old')).length).toBe(0);
   expect((await docs(request, 'messages')).filter((d) => /heidi-(card|text)$/.test(d.name))).toHaveLength(0);
 });
@@ -36,8 +39,8 @@ test('the expense keypad is there at once, and Back never reopens a saved form',
   await page.goBack();
   await page.waitForURL('**/home');
 
-  // The card opens the entry; editing returns to it, and Back leaves for the chat
-  await page.getByRole('button', { name: /₪\s45$/ }).click();
+  // The row opens the entry; editing returns to it, and Back leaves for Home
+  await page.getByTestId('home-recent').getByRole('link', { name: /₪\s45$/ }).click();
   await page.waitForURL(/\/expenses\/[^/]+$/);
   const entryUrl = page.url();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -48,7 +51,7 @@ test('the expense keypad is there at once, and Back never reopens a saved form',
   await expect(page.getByText(/-.*46/)).toBeVisible();
   await page.getByRole('button', { name: '← Back' }).click();
   await page.waitForURL('**/home');
-  await expect(page.getByRole('button', { name: /₪\s46$/ })).toBeVisible();
+  await expect(page.getByTestId('home-recent').getByRole('link', { name: /₪\s46$/ })).toBeVisible();
 });
 
 test('split amounts are typed on the same keypad', async ({ page, request }) => {
@@ -80,7 +83,7 @@ test('correcting a monthly income asks about future months, and the repeat can b
 
   const edit = async (from: string, keys: string, to: string) => {
     await page.goto('/home');
-    await page.getByRole('button', { name: new RegExp(`\\+₪\\s${from}$`) }).click();
+    await page.getByRole('link', { name: new RegExp(`\\+₪\\s${from}$`) }).click();
     await page.getByRole('button', { name: 'Edit Income' }).click();
     await page.waitForURL('**/edit');
     await press(page, keys);

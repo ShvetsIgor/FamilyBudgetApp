@@ -60,8 +60,14 @@ export function chatOperationId(userMsgId: string): string {
   return `chat-${userMsgId}`;
 }
 
-/** True once the transaction that records this message's entry has committed. */
-export async function isChatOperationCommitted(userId: string, userMsgId: string): Promise<boolean> {
+/** The entry this message recorded, once that transaction has committed. */
+export async function committedChatEntry(
+  userId: string, userMsgId: string,
+): Promise<{ kind: 'expense' | 'income'; entryId: string } | null> {
   const receipt = await getDoc(doc(getDb(), 'users', userId, 'entryOperations', chatOperationId(userMsgId)));
-  return receipt.exists();
+  return receipt.exists() ? receipt.data() as { kind: 'expense' | 'income'; entryId: string } : null;
+}
+
+export async function isChatOperationCommitted(userId: string, userMsgId: string): Promise<boolean> {
+  return (await committedChatEntry(userId, userMsgId)) !== null;
 }

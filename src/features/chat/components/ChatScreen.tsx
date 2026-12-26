@@ -40,7 +40,7 @@ export function ChatScreen({ children, onSend, onPlus, onPhoto, disabled }: Chat
         <div className="h-3" />
       </div>
 
-      <Composer onSend={onSend} onPlus={onPlus} onPhoto={onPhoto} disabled={disabled} />
+      <Composer showHelp onSend={onSend} onPlus={onPlus} onPhoto={onPhoto} disabled={disabled} />
     </div>
   );
 }

@@ -12,6 +12,9 @@ import withSerwistInit from '@serwist/next';
 const withSerwist = withSerwistInit({
   swSrc: 'src/app/sw.ts',
   swDest: 'public/sw.js',
+  // A phone loses its connection all the time; a reload would drop what is being typed.
+  // `useMonthRefresh` re-reads the data instead.
+  reloadOnOnline: false,
   // No service worker in dev: it caches aggressively and fights HMR
   disable: process.env.NODE_ENV === 'development',
 });

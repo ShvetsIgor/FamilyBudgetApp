@@ -12,7 +12,7 @@
       "speech": "Get Dictionary Value — Key: message, Dictionary: Contents of URL. Then Speak Text using Dictionary Value. Choose the language of your app profile.",
       "variables": "Select Dictated Text and Formatted Date as variables; do not type their names. Asia/Jerusalem is plain text; replace it with your local IANA time zone when travelling.",
       "siri": "Name the shortcut in Siri's language and say its name, then wait for dictation. For Russian voice launch, use Russian Siri. If Siri AI does not support Russian, Settings → Siri → Turn Off Siri → Turn On Siri → Use Siri Classic → Language → Russian (where available).",
-      "retry": "A successful run creates a real expense and a chat card. Every full run generates a new request ID. After a network error, check Expenses before running again. A safe retry must send the same text, time zone and original request ID; this basic shortcut does not retain them across runs.",
+      "retry": "A successful run creates a real expense, shown on Home. Every full run generates a new request ID. After a network error, check Expenses before running again. A safe retry must send the same text, time zone and original request ID; this basic shortcut does not retain them across runs.",
       "category": "If no category fits, nothing is saved. Add or activate a category in the app, then dictate again, or explicitly name an existing category."
     },
     "chatSource": "Via Siri",
@@ -55,7 +55,8 @@
     "savingsHint": "save for a goal",
     "savingsCount": "goals: {n}",
     "recurringHint": "bills, subscriptions",
-    "recurringCount": "active: {n}"
+    "recurringCount": "active: {n}",
+    "home": "Home"
   },
   "sidebar": {
     "budget": "Budget",
@@ -67,8 +68,52 @@
     "greeting": "Hi, {name}"
   },
   "home": {
+    "months": {
+      "0": "January",
+      "1": "February",
+      "2": "March",
+      "3": "April",
+      "4": "May",
+      "5": "June",
+      "6": "July",
+      "7": "August",
+      "8": "September",
+      "9": "October",
+      "10": "November",
+      "11": "December"
+    },
+    "leftIn": "Left in {month}",
+    "overIn": "Over budget in {month}",
+    "spentIn": "Spent in {month}",
+    "leftToday": "Left for today",
+    "overToday": "Over budget today",
+    "setBudget": "Tap to set a budget",
+    "allTransactions": "All transactions",
+    "more": "{n} more",
+    "dismiss": "Don’t record",
+    "whereExpense": "Where should it go?",
+    "whereIncome": "What kind of income is it?",
+    "usuallySplit": "You usually split this receipt",
+    "expense": "Expense",
+    "receiptCheck": "Check the categories, then save",
+    "openReceipt": "Check the receipt",
+    "starterHint": "Choose categories to record it",
+    "openStarter": "Choose categories",
+    "reading": "Reading “{text}”…",
+    "working": "One moment…",
+    "savedOne": "Recorded: {what}",
+    "savedMany": "Recorded: {n}",
+    "fixText": "Correct it",
+    "loadFailed": "Couldn’t load your entries.",
+    "questionWaiting": "A question is waiting",
+    "dismissFailed": "No connection: can’t check whether it was recorded. Try again later.",
+    "alreadySaved": "This entry is already saved. You can delete it from the list.",
+    "history": "Chat history",
+    "historyEmpty": "No messages yet.",
+    "historyHint": "The latest 100 messages. Record expenses on Home.",
     "addExpense": "Add Expense",
-    "saved": "Saved"
+    "saved": "Saved",
+    "photoNotRead": "The photo was not read. Please take it again."
   },
   "expense": {
     "amount": "Amount",
@@ -727,7 +772,7 @@
     },
     "help": {
       "title": "How to use",
-      "subtitle": "Chat → Tag → Section → Refine → Save",
+      "subtitle": "Type → choose a category → done",
       "tip1": {
         "title": "Type a merchant and amount",
         "desc": "The merchant becomes a tag and is saved verbatim. Just write where and how much",
@@ -748,7 +793,7 @@
         "desc": "After Delete you have 5 seconds to tap Undo and bring the expense back. Otherwise it is removed for good."
       },
       "tip5": {
-        "title": "Date in chat",
+        "title": "Another date",
         "desc": "Type the date together with the expense — \"tomorrow\", \"05.06\", \"June 5\", \"next week\". The expense will be saved for that date.",
         "example": "TV 15000 June 5"
       },
@@ -759,7 +804,7 @@
       },
       "tip7": {
         "title": "Categories — library and cleanup",
-        "desc": "Day-to-day everything happens in chat. Settings → Categories is for editing the library, limits and bulk cleanup.",
+        "desc": "Rename, tidy up and add categories from the library in Settings → Categories.",
         "example": "Edit · Budget · Reset"
       },
       "tip8": {
@@ -774,21 +819,21 @@
       },
       "tip10": {
         "title": "Voice input",
-        "desc": "Tap the mic in the chat bar and dictate an expense — the text types itself. Recognition follows the app language. Tap again to stop.",
+        "desc": "Tap the mic next to the input line and dictate an expense — the text types itself. Recognition follows the app language. Tap again to stop.",
         "example": "🎤 “Dabbah 1000”"
       },
       "tip11": {
         "title": "Receipt photo",
-        "desc": "Tap the camera in the chat bar and photograph a receipt. I’ll read the total, date and purchases and sort them into your categories. Nothing is saved until you check it. The photo itself is not stored.",
+        "desc": "Tap the camera in the input line and photograph a receipt. I’ll read the total, date and purchases and sort them into your categories. Nothing is saved until you check it. The photo itself is not stored.",
         "example": "📷 → check categories → Save"
       },
       "tip12": {
         "title": "Several expenses at once",
-        "desc": "List purchases in one message, up to five at a time. Each becomes its own expense with its own card.",
+        "desc": "List purchases separated by commas, up to five at a time. Each becomes its own expense: I’ll ask about them one by one.",
         "example": "bread 12, coffee 18"
       }
     },
-    "confirmClearChat": "Clear the entire chat history? Expenses, incomes and savings will remain.",
+    "confirmClearChat": "Clear the entire chat history? Unanswered questions go too. Expenses, incomes and savings will remain.",
     "clearChat": "Clear chat",
     "weeklyWeekN": "Week {n}",
     "bot": {
@@ -870,7 +915,7 @@
       "save": "Save {amount}",
       "cancel": "Don’t save",
       "photoFailed": "Couldn’t open the photo. Try another one or type the expense.",
-      "setupFirst": "You need categories first: type any expense, like “coffee 20”, and I’ll offer a set. Then send the receipt again.",
+      "setupFirst": "Categories come first: type any expense, for example “coffee 20”, and I’ll suggest a set. Then send the receipt again.",
       "unconfirmed": "Couldn’t confirm the save. Tap “Save” on the card again — it won’t be recorded twice.",
       "edit": "Fix in the form"
     },

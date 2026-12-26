@@ -50,7 +50,7 @@ test('a brand-new account sets up categories in chat and the ORIGINAL message is
   expect(expenses[0].fields.amount.integerValue ?? expenses[0].fields.amount.doubleValue).toBe(expenses[0].fields.amount.integerValue ? '20' : 20);
 
   await page.reload();
-  await expect(page.getByText('Categories added: 8').filter({ visible: true })).toBeVisible();
+  await expect(page.getByTestId('home-recent').getByText('Coffee').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add and record' })).toHaveCount(0);
   expect(parsed).toEqual(['coffee 20']); // reload re-runs nothing
 });

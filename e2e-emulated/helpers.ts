@@ -24,13 +24,8 @@ export async function logout(page: Page) {
   await expect(page.locator('#login-email')).toBeVisible({ timeout: 15_000 });
 }
 
-/**
- * The visible clarify card for one amount. Chat specs share Alice's chat, so a
- * page-wide «Groceries» can belong to another spec's card — scope to the card.
- */
-export function cardFor(page: Page, amount: string) {
-  return page.locator('div')
-    .filter({ has: page.getByText(amount, { exact: true }) })
-    .filter({ has: page.getByRole('button', { name: 'Split receipt', exact: true }) })
-    .filter({ visible: true }).last();
+/** The question on Home about one amount. Home asks one at a time, so the others are not on the page. */
+export function questionFor(page: Page, amount: string, currency = '₪') {
+  return page.getByTestId('home-question')
+    .filter({ has: page.getByText(new RegExp(`\\${currency}\\s${amount.replace('.', '\\.')}( ·|$)`)) });
 }

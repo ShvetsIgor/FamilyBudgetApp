@@ -7,20 +7,29 @@ import { getDateFnsLocale } from '@/shared/utils/dateLocale';
 
 import { useAppSelector, useAppDispatch, useAppStore } from '@/store/store';
 import { setTyping, removeMessage } from '@/features/chat/store/chatSlice';
-import { removeExpense, mergeExpenses, prependExpense } from '@/features/expenses/store/expensesSlice';
-import { prependIncome } from '@/features/income/store/incomeSlice';
+import { removeExpense, mergeExpenses, prependExpense, setMonthLoaded } from '@/features/expenses/store/expensesSlice';
+import { prependIncome, removeIncome, setIncomeStatus } from '@/features/income/store/incomeSlice';
 import { updateRecurringItem } from '@/features/recurring/store/recurringSlice';
 import { addNotification } from '@/features/notifications/store/notificationsSlice';
 
-import { useChatMessages } from '@/features/chat/hooks/useChatMessages';
 import { useLearnedKeywords } from '@/features/chat/hooks/useLearnedKeywords';
 import { extractLearnableKeyword } from '@/features/chat/parser/keywordLearning';
 import { learnKeyword } from '@/features/chat/parser/learning';
 
 import { parseChatMessage, ChatSessionChangedError } from '@/features/chat/services/parseChatMessage';
-import { fetchMonthExpenses } from '@/features/expenses/services/expensesService';
-import { deleteMessage, updateMessage } from '@/features/chat/services/messagesService';
+import { fetchExpenseById, fetchMonthExpenses } from '@/features/expenses/services/expensesService';
+import { addListItems, deleteMessage, updateMessage } from '@/features/chat/services/messagesService';
 import { undoSavedExpense } from '@/features/chat/services/undoSavedExpense';
+import { deleteIncome, fetchIncomeById, fetchMonthIncome } from '@/features/income/services/incomeService';
+import { HomeScreen } from '@/features/home/components/HomeScreen';
+import { BudgetSummary } from '@/features/home/components/BudgetSummary';
+import { BottomSheet } from '@/features/home/components/BottomSheet';
+import { QuestionCard } from '@/features/home/components/QuestionCard';
+import { cardsUnderTheirItems } from '@/features/chat/services/listOrder';
+import { latestNotice, openQuestions, plainText, type HomeQuestion } from '@/features/home/openQuestions';
+import { needsPreviousMonth, recentDays } from '@/features/home/recentDays';
+import { HelpSheet } from '@/features/chat/components/HelpSheet';
+import { useClock } from '@/shared/hooks/useClock';
 import { collectBotContext } from '@/features/chat/bot/context';
 import { alreadyDeletedPhrase, respondToUserMessage, saveErrorPhrase, unconfirmedSavePhrase } from '@/features/chat/bot/respond';
 import { addMessage } from '@/features/chat/services/messagesService';
@@ -41,7 +50,7 @@ import { PinnedToday } from '@/features/chat/components/PinnedToday';
 import { DateChip } from '@/features/chat/components/DateChip';
 import { BotBubble, BotCardBubble } from '@/features/chat/components/BotBubble';
 import { UserBubble, type UserBubbleStatus } from '@/features/chat/components/UserBubble';
-import { answeredMessageIds, chatRecoveryAction, isChatOperationCommitted } from '@/features/chat/services/chatSaveRecovery';
+import { answeredMessageIds, chatRecoveryAction, committedChatEntry, isChatOperationCommitted } from '@/features/chat/services/chatSaveRecovery';
 import { SavedCard } from '@/features/chat/components/BotCard/SavedCard';
 import { ClarifyCard } from '@/features/chat/components/BotCard/ClarifyCard';
 import { ReceiptCard } from '@/features/chat/components/BotCard/ReceiptCard';
@@ -54,8 +63,8 @@ import { EnvelopesCard } from '@/features/chat/components/BotCard/EnvelopesCard'
 import { Typing } from '@/features/chat/components/Typing';
 import { useT } from '@/shared/hooks/useT';
 import type { EnvelopesCardData } from '@/features/chat/components/BotCard/EnvelopesCard';
-import type { Currency } from '@/shared/types';
-import { getCurrencySymbol } from '@/shared/utils/currency';
+import type { Currency, SerializableIncome } from '@/shared/types';
+import { formatAmount, getCurrencySymbol } from '@/shared/utils/currency';
 import { useIsDesktop } from '@/shared/hooks/useIsDesktop';
 import { toLocalDateKey, toLocalMonthKey } from '@/shared/utils/dateKey';
 import { splitOwnCurrency } from '@/shared/utils/currencyTotals';
@@ -72,6 +81,26 @@ import { StarterCategoriesCard } from '@/features/chat/components/BotCard/Starte
 import { readStarterCard } from '@/features/chat/components/BotCard/starterCardData';
 import { createStarterFlow } from '@/features/chat/services/starterFlow';
 import { recordExpense, recordSplitExpense } from '@/features/expenses/store/suggestionMemorySlice';
+
+/** The entry a message recorded, if it did and the entry still exists. */
+async function findBookedEntry(userId: string, userMsgId: string) {
+  const operation = await committedChatEntry(userId, userMsgId);
+  if (!operation) return null;
+  if (operation.kind === 'income') {
+    const entry = await fetchIncomeById(userId, operation.entryId);
+    return entry && { kind: 'income' as const, entry };
+  }
+  const entry = await fetchExpenseById(userId, operation.entryId)
+    .catch((err: Error) => { if (err.message === 'expense-not-found') return null; throw err; });
+  return entry && { kind: 'expense' as const, entry };
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
+}
+
+/** Long enough to notice a wrong category, short enough not to be in the way */
+const UNDO_MS = 15_000;
 
 function msgTime(iso: string): string {
   return format(parseISO(iso), 'HH:mm');
@@ -112,7 +141,6 @@ export default function HomePage() {
     return format(d, 'd MMMM', { locale: dateFnsLocale });
   }
 
-  useChatMessages();
   const learned = useLearnedKeywords();
 
   const budgetMode = useAppSelector((s) => s.ui.budgetMode);
@@ -230,21 +258,48 @@ export default function HomePage() {
 
   // Load current month expenses on home mount so todaySpent is accurate
   const [monthLoadedFor, setMonthLoadedFor] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     if (!userId) return;
-    fetchMonthExpenses(userId, toLocalMonthKey(new Date()))
+    fetchMonthExpenses(userId, monthStr)
       .then((list) => {
         if (appStore.getState().auth.user?.id !== userId) return;
         dispatch(mergeExpenses(list));
         setMonthLoadedFor(userId);
+        dispatch(setMonthLoaded(monthStr));
+        setLoadFailed(false);
       })
-      .catch(() => {});
-  }, [userId, dispatch, appStore]);
+      .catch(() => { if (appStore.getState().auth.user?.id === userId) setLoadFailed(true); });
+  }, [userId, monthStr, dispatch, appStore, reload]);
 
   // Morning greeting / weekly summary, once on the first daily mount — and only
   // once the numbers exist. On a cold start nothing is loaded yet at mount, and
   // a digest sent then reads «₪0 yesterday» and cannot be sent again today.
   const incomeReady = useAppSelector((s) => s.income.status === 'ready');
+  const incomeFailed = useAppSelector((s) => s.income.status === 'error');
+  // Coming back to Home: the month is in the store, its totals need no waiting
+  const monthKnown = useAppSelector((s) => s.expenses.loadedMonths.includes(monthStr));
+
+  // The phone's list goes back past the 1st. Last month's incomes stay here:
+  // the income screen reads the store as «this month».
+  const [previousIncomes, setPreviousIncomes] = useState<SerializableIncome[]>([]);
+  const monthEntries = useAppSelector((s) => s.expenses.list.filter((e) => toLocalMonthKey(e.date) === monthStr).length)
+    + allIncomes.length;
+  const wantsPrevious = !isDesktop && monthLoadedFor === userId && incomeReady && needsPreviousMonth(monthEntries, now);
+  useEffect(() => {
+    if (!userId || !wantsPrevious) return;
+    const [year, month] = monthStr.split('-').map(Number);
+    const previous = toLocalMonthKey(new Date(year, month - 2, 15));
+    Promise.all([fetchMonthExpenses(userId, previous), fetchMonthIncome(userId, previous)])
+      .then(([expenses, incomes]) => {
+        if (appStore.getState().auth.user?.id !== userId) return;
+        dispatch(mergeExpenses(expenses));
+        setPreviousIncomes(incomes);
+      })
+      .catch(() => {}); // the list is just shorter
+  }, [userId, wantsPrevious, monthStr, dispatch, appStore]);
+
   const limitsReady = useAppSelector((s) => s.budget.status === 'ready');
   const digestDataReady = monthLoadedFor === userId && incomeReady && limitsReady;
   const autoSentRef = useRef(false);
@@ -255,6 +310,20 @@ export default function HomePage() {
   }, [userId, digestDataReady]);
 
   const sendingRef = useRef(false);
+
+  // What «Undo» above the line takes back: the entries of the last message, so
+  // a list of purchases goes as a whole. It leaves by itself; the entry stays
+  // in the list, where it can always be opened and deleted.
+  const [savedBatch, setSavedBatch] = useState<{ key: string; ids: string[] } | null>(null);
+  const noteSaved = useCallback((userMsg: { id: string; derivedFrom?: string }) => {
+    const key = userMsg.derivedFrom ?? userMsg.id;
+    setSavedBatch((prev) => ({ key, ids: prev?.key === key ? [...prev.ids.filter((id) => id !== userMsg.id), userMsg.id] : [userMsg.id] }));
+  }, []);
+  useEffect(() => {
+    if (!savedBatch) return;
+    const id = setTimeout(() => setSavedBatch(null), UNDO_MS);
+    return () => clearTimeout(id);
+  }, [savedBatch]);
 
   type IncomeClarifyContext = {
     botMsgId: string;
@@ -312,6 +381,7 @@ export default function HomePage() {
       await addMessage(botMsg);
     }
     if (reply.income) dispatch(prependIncome(reply.income));
+    if (reply.income || reply.expense) noteSaved(userMsg);
 
     // Explicit Split requests can still be forwarded by specialized bot flows.
     // Normal merchant + amount input now stays in chat for user classification.
@@ -327,7 +397,7 @@ export default function HomePage() {
       if (reply.openSplit.date) params.set('date', reply.openSplit.date);
       router.push(`/expenses/new?${params.toString()}`);
     }
-  }, [appStore, buildEnrichedCtx, dispatch, router]);
+  }, [appStore, buildEnrichedCtx, dispatch, router, noteSaved]);
 
   // The starter card shares the one-chat-operation-at-a-time guard with sends
   const sendLock = useMemo(() => ({
@@ -347,6 +417,7 @@ export default function HomePage() {
     setTyping: (on) => { dispatch(setTyping(on)); },
     addMessage,
     updateMessage,
+    addListItems,
     parse: (text, uid, referenceDate) => parseChatMessage(text, { learned, userId: uid, language, referenceDate }),
     reply: replyToParsed,
     expenseCategories: () => appStore.getState().categories.expense,
@@ -463,9 +534,11 @@ export default function HomePage() {
         }));
         await updateMessage(userId, data.userMsgId, { status: 'saved', expenseId: result.expense.id });
         await addMessage(result.card);
+        noteSaved({ id: data.userMsgId });
       } else {
-        await updateMessage(userId, data.userMsgId, { status: result.status === 'deleted' ? 'undone' : 'failed' });
-        await addMessage({ userId, senderId: 'bot', kind: 'bot', status: 'saved', text: result.status === 'deleted' ? deletedText : unconfirmed });
+        // Not awaited: offline these settle on reconnect, and the card would stay locked
+        void updateMessage(userId, data.userMsgId, { status: result.status === 'deleted' ? 'undone' : 'failed' }).catch(() => {});
+        void addMessage({ userId, senderId: 'bot', kind: 'bot', status: 'saved', text: result.status === 'deleted' ? deletedText : unconfirmed }).catch(() => {});
       }
       if (result.status !== 'unconfirmed') {
         dispatch(removeMessage(cardMsgId));
@@ -501,12 +574,52 @@ export default function HomePage() {
     router.push(`/expenses/new?${params.toString()}`);
   }, [router]);
 
-  const handleReceiptCancel = useCallback(async (cardMsgId: string, data: ReceiptCardData) => {
+  /**
+   * «Don't record». A save whose answer never arrived may have been booked
+   * all the same, so the operation receipt is read before anything goes.
+   */
+  const discard = useCallback(async ({ userMsgId, cardMsgId }: { userMsgId?: string; cardMsgId?: string }) => {
     if (!userId || sendingRef.current) return;
-    dispatch(removeMessage(cardMsgId));
-    await updateMessage(userId, data.userMsgId, { status: 'undone' }).catch(() => {});
-    await deleteMessage(userId, cardMsgId).catch(() => {});
-  }, [userId, dispatch]);
+    sendingRef.current = true;
+    dispatch(setTyping(true));
+    const checkFailed = t('home.dismissFailed');
+    const alreadySaved = t('home.alreadySaved');
+    const userMsg = appStore.getState().chat.messages.find((m) => m.id === userMsgId);
+    const attempted = Boolean(userMsg?.saveAttempt) || userMsg?.status === 'saving' || userMsg?.status === 'failed';
+    const dropCard = () => {
+      if (!cardMsgId) return;
+      dispatch(removeMessage(cardMsgId));
+      void deleteMessage(userId, cardMsgId).catch(() => {});
+    };
+    try {
+      const booked = userMsgId ? await withTimeout(findBookedEntry(userId, userMsgId), 6_000) : null;
+      if (appStore.getState().auth.user?.id !== userId) return;
+      if (booked) {
+        dispatch(booked.kind === 'expense' ? prependExpense(booked.entry) : prependIncome(booked.entry));
+        void updateMessage(userId, userMsgId!, {
+          status: 'saved', ...(booked.kind === 'expense' ? { expenseId: booked.entry.id } : { incomeId: booked.entry.id }),
+        }).catch(() => {});
+        dropCard();
+        window.alert(alreadySaved);
+        return;
+      }
+    } catch (err) {
+      if (appStore.getState().auth.user?.id !== userId) return;
+      console.error('discard check failed', err);
+      // Nothing was ever sent for it: offline is no reason to keep asking
+      if (attempted) { window.alert(checkFailed); return; }
+    } finally {
+      if (appStore.getState().auth.user?.id === userId) dispatch(setTyping(false));
+      sendingRef.current = false;
+    }
+    if (userMsgId) void updateMessage(userId, userMsgId, { status: 'undone' }).catch(() => {});
+    dropCard();
+  }, [userId, dispatch, appStore, t]);
+
+  const handleReceiptCancel = useCallback(
+    (cardMsgId: string, data: ReceiptCardData) => discard({ userMsgId: data.userMsgId, cardMsgId }),
+    [discard],
+  );
 
   // Same shape and same compiler bail-out as handleExpenseClarifyChip below; deps are complete.
   // eslint-disable-next-line react-hooks/preserve-manual-memoization
@@ -554,8 +667,11 @@ export default function HomePage() {
         await deleteMessage(userId, context.botMsgId).catch(() => {});
         setIncomeCategorySheet(null);
       }
-      for (const botMsg of reply.messages) await addMessage(botMsg);
       if (reply.income) dispatch(prependIncome(reply.income));
+      for (const botMsg of reply.messages) await addMessage(botMsg);
+      if (reply.income) noteSaved(anchor);
+      // Refused without saving, e.g. the category was archived meanwhile: ask again
+      else if (tracked && !reply.saveFailed && !reply.alreadyDeleted) void updateMessage(userId, anchor.id, { status: 'clarifying' }).catch(() => {});
     } catch (err) {
       console.error('chat send failed', err);
       void markFailed();
@@ -564,7 +680,7 @@ export default function HomePage() {
       dispatch(setTyping(false));
       sendingRef.current = false;
     }
-  }, [userId, messages, buildEnrichedCtx, dispatch, language]);
+  }, [userId, messages, buildEnrichedCtx, dispatch, language, noteSaved]);
 
   // The deps below are complete; the compiler bails on this one handler once
   // its catch block captures the language, and it is not enabled for the build
@@ -636,6 +752,10 @@ export default function HomePage() {
           await deleteMessage(userId, context.botMsgId).catch(() => {});
         }
         setExpenseCategorySheet(null);
+        noteSaved(originalMessage);
+      } else if (!reply.saveFailed && !reply.alreadyDeleted) {
+        // Refused without saving, e.g. the category was archived meanwhile: ask again
+        void updateMessage(userId, originalMessage.id, { status: 'clarifying' }).catch(() => {});
       }
     } catch (err) {
       // A rejected write used to fall straight through `finally`: the typing
@@ -650,20 +770,34 @@ export default function HomePage() {
       dispatch(setTyping(false));
       sendingRef.current = false;
     }
-  }, [userId, messages, buildEnrichedCtx, dispatch, appStore, language]);
+  }, [userId, messages, buildEnrichedCtx, dispatch, appStore, language, noteSaved]);
 
   const handleDeferExpense = useCallback(async (context: ExpenseClarifyContext) => {
-    if (!userId) return;
+    if (!userId || sendingRef.current) return;
     let category = appStore.getState().categories.expense.find((item) => item.id === 'unsorted' && !item.archived);
     if (!category) {
-      category = await addCategoryWithId(userId, 'unsorted', {
-        name: 'Unsorted',
-        icon: 'box',
-        color: '#475569',
-        isPrivate: false,
-        order: 999,
-        type: 'expense',
-      });
+      // The question is locked from the first tap: × meanwhile must not cross the save
+      sendingRef.current = true;
+      dispatch(setTyping(true));
+      const errorText = t('common.error');
+      try {
+        category = await withTimeout(addCategoryWithId(userId, 'unsorted', {
+          name: 'Unsorted',
+          icon: 'box',
+          color: '#475569',
+          isPrivate: false,
+          order: 999,
+          type: 'expense',
+        }), 8_000);
+      } catch (err) {
+        console.error('chat defer failed', err);
+        if (appStore.getState().auth.user?.id === userId) window.alert(errorText);
+        return;
+      } finally {
+        if (appStore.getState().auth.user?.id === userId) dispatch(setTyping(false));
+        sendingRef.current = false;
+      }
+      if (appStore.getState().auth.user?.id !== userId) return;
       dispatch(addCategoryAction(category));
     }
     await handleExpenseClarifyChip(context, {
@@ -672,7 +806,7 @@ export default function HomePage() {
       icon: category.icon,
       color: category.color,
     });
-  }, [userId, appStore, dispatch, handleExpenseClarifyChip]);
+  }, [userId, appStore, dispatch, handleExpenseClarifyChip, t]);
 
   // ── Unfinished messages ──────────────────────────────────────────────────
   // A clarify card survives a failed save; once a save committed it may be
@@ -711,7 +845,7 @@ export default function HomePage() {
       const card = messages.find((m) => m.card?.kind === 'clarify'
         && (m.card.data as { userMsgId?: string }).userMsgId === userMsg.id);
       const d = card?.card?.data as Record<string, unknown> | undefined;
-      const category = appStore.getState().categories.income.find((c) => c.id === userMsg.saveAttempt!.categoryId);
+      const category = appStore.getState().categories.income.find((c) => c.id === userMsg.saveAttempt!.categoryId && !c.archived);
       if (!card || !d || !category) {
         await updateMessage(userId, userMsg.id, { status: 'clarifying' }).catch(() => {});
         return;
@@ -725,7 +859,7 @@ export default function HomePage() {
       return;
     }
     const context = clarifyContextFor(userMsg);
-    const category = appStore.getState().categories.expense.find((c) => c.id === userMsg.saveAttempt!.categoryId);
+    const category = appStore.getState().categories.expense.find((c) => c.id === userMsg.saveAttempt!.categoryId && !c.archived);
     if (!context || !category) {
       // The chosen category is gone: back to choosing, through the card if it survived
       await updateMessage(userId, userMsg.id, { status: 'clarifying' }).catch(() => {});
@@ -741,8 +875,11 @@ export default function HomePage() {
     dispatch(setTyping(true));
     try {
       await updateMessage(userId, userMsg.id, { status: 'pending' });
+      const again: SerializableChatMessage = { ...userMsg, status: 'pending' };
+      // A purchase from a list was read already, and its short text has lost the date
+      if (userMsg.derivedFrom && userMsg.parsed) await replyToParsed(userId, again, userMsg.parsed);
       // The day it was written, so «yesterday» still means that day
-      await starterFlow().continueMessage(userId, { ...userMsg, status: 'pending' }, toLocalDateKey(userMsg.createdAt));
+      else await starterFlow().continueMessage(userId, again, toLocalDateKey(userMsg.createdAt));
     } catch (err) {
       if (err instanceof ChatSessionChangedError || appStore.getState().auth.user?.id !== userId) return;
       console.error('chat retry failed', err);
@@ -751,15 +888,11 @@ export default function HomePage() {
       if (appStore.getState().auth.user?.id === userId) dispatch(setTyping(false));
       sendingRef.current = false;
     }
-  }, [userId, dispatch, starterFlow, appStore, failureText]);
+  }, [userId, dispatch, starterFlow, replyToParsed, appStore, failureText]);
 
   // Abandonment is a matter of time, so the chat needs a clock it can render
   // from — reading Date.now() during render would be impure.
-  const [clock, setClock] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setClock(Date.now()), 15_000);
-    return () => clearInterval(id);
-  }, []);
+  const clock = useClock();
 
   // A clarify card whose message is already booked (or undone). The card is
   // deleted right after a save, but that delete can be lost — a reload before
@@ -801,11 +934,12 @@ export default function HomePage() {
 
   const handleOpenExpenseSplit = useCallback((context: ExpenseClarifyContext) => {
     if (!userId) return;
-    dispatch(removeMessage(context.botMsgId));
-    deleteMessage(userId, context.botMsgId).catch(() => {});
+    // The card stays until the form saves, which settles it: leaving the form
+    // must bring the question back, not lose the purchase
     const params = new URLSearchParams({
       fromChat: 'true',
       mode: 'split',
+      keep: '1',
       amount: String(context.amount),
       userMsgId: context.userMsgId,
     });
@@ -815,7 +949,7 @@ export default function HomePage() {
     if (context.parsedDate) params.set('date', context.parsedDate);
     if (context.currency) params.set('currency', context.currency);
     router.push(`/expenses/new?${params.toString()}`);
-  }, [userId, dispatch, router]);
+  }, [userId, router]);
 
   const handleUndo = useCallback(async (
     botMsgId: string,
@@ -841,7 +975,7 @@ export default function HomePage() {
     }
   }, [userId, appStore, dispatch, t]);
 
-  const groups = groupByDay(messages);
+  const groups = groupByDay(cardsUnderTheirItems(messages));
   // Cards written before edits were carried into the chat still hold the old
   // amount; where the entry itself is loaded, its money is the truth.
   const loadedEntries = useMemo(
@@ -850,11 +984,252 @@ export default function HomePage() {
   );
   const answeredIds = useMemo(() => answeredMessageIds(messages), [messages]);
 
+  // ── The phone's Home ─────────────────────────────────────────────────────
+  const questions = useMemo(() => openQuestions(messages, clock), [messages, clock]);
+  const days = useMemo(
+    () => recentDays(allExpenses, [...allIncomes, ...previousIncomes.filter((p) => !allIncomes.some((i) => i.id === p.id))], new Date(clock)),
+    [allExpenses, allIncomes, previousIncomes, clock],
+  );
+  const [sheetChoice, setSheetChoice] = useState<{ id: string; open: boolean } | null>(null);
+  const [prefill, setPrefill] = useState<{ key: number; text: string } | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  // What was there when the screen opened is history: its texts are no news,
+  // and its receipt waits behind a button instead of covering the screen
+  const [knownIds, setKnownIds] = useState<ReadonlySet<string> | null>(null);
+  const chatReady = useAppSelector((s) => s.chat.status === 'ready');
+  if (chatReady && knownIds === null) setKnownIds(new Set(messages.map((m) => m.id)));
+
+  const undoTargets = useMemo(() => messages.filter((m) => m.card?.kind === 'saved'
+    && savedBatch?.ids.includes((m.card.data as { userMsgId?: string }).userMsgId ?? '')), [messages, savedBatch]);
+
+  const handleUndoBatch = useCallback(async () => {
+    if (!userId || sendingRef.current) return;
+    sendingRef.current = true;
+    // The line is off meanwhile: what is sent now would be dropped
+    dispatch(setTyping(true));
+    const errorText = t('chat.undoFailed');
+    setSavedBatch(null);
+    // Undoing uncovers older replies; they are no news
+    setKnownIds(new Set(messages.map((m) => m.id)));
+    try {
+      for (const message of undoTargets) {
+        const { userMsgId, expenseId, incomeId } = message.card!.data as Record<string, string | undefined>;
+        if (expenseId) {
+          const recurring = await undoSavedExpense({
+            userId, expenseId, loaded: appStore.getState().expenses.list.find((e) => e.id === expenseId),
+            messageIds: [message.id, ...(userMsgId ? [userMsgId] : [])],
+          });
+          if (appStore.getState().auth.user?.id !== userId) return;
+          dispatch(removeExpense(expenseId));
+          if (recurring) dispatch(updateRecurringItem(recurring));
+        } else if (incomeId) {
+          const income = appStore.getState().income.list.find((i) => i.id === incomeId) ?? await fetchIncomeById(userId, incomeId);
+          if (income) await deleteIncome(userId, income);
+          if (appStore.getState().auth.user?.id !== userId) return;
+          dispatch(removeIncome(incomeId));
+          if (userMsgId) await deleteMessage(userId, userMsgId).catch(() => {});
+        }
+        dispatch(removeMessage(message.id));
+        if (userMsgId) dispatch(removeMessage(userMsgId));
+      }
+    } catch (err) {
+      console.error('home undo failed', err);
+      window.alert(errorText);
+    } finally {
+      if (appStore.getState().auth.user?.id === userId) dispatch(setTyping(false));
+      sendingRef.current = false;
+    }
+  }, [userId, undoTargets, messages, appStore, dispatch, t]);
+
+  const handleDismiss = useCallback((question: HomeQuestion) => {
+    // The reply it was answered with must not come back as a notice
+    setKnownIds(new Set(messages.map((m) => m.id)));
+    return discard({ userMsgId: question.userMsg?.id, cardMsgId: 'card' in question ? question.id : undefined });
+  }, [discard, messages]);
+
+  /** Written again, it is settled for good: a later «Undo» must not uncover the first try. */
+  const replaceRefused = useCallback(() => {
+    if (!userId || typing || !categoriesReady) return;
+    for (const question of questions) {
+      if (question.kind === 'refused' && question.reply) void updateMessage(userId, question.id, { status: 'undone' }).catch(() => {});
+    }
+  }, [userId, typing, categoriesReady, questions]);
+
+  /** Commands were answered with chat cards; on the phone they lead to the screen that has the numbers. */
+  const handleHomeSend = useCallback((text: string) => {
+    if (isSlashCommand(text)) {
+      const command = text.trim().toLowerCase();
+      if (['/баланс', '/balance'].includes(command)) router.push('/budget');
+      else if (['/неделя', '/week'].includes(command)) router.push('/analytics');
+      else setHelpOpen(true);
+      return;
+    }
+    setSavedBatch(null);
+    replaceRefused();
+    void handleSend(text);
+  }, [handleSend, router, replaceRefused]);
+
+  const handleHomePhoto = useCallback((file: File) => {
+    setSavedBatch(null);
+    replaceRefused();
+    void handlePhoto(file);
+  }, [handlePhoto, replaceRefused]);
+
   if (!userId) return null;
+
+  function questionParts(notice?: string) {
+    const question = questions[0];
+    if (!question) return { card: null, sheet: null };
+    const common = { more: questions.length - 1, busy: typing, onDismiss: () => { void handleDismiss(question); } };
+    const reopen = () => setSheetChoice({ id: question.id, open: true });
+    const closeSheet = () => setSheetChoice({ id: question.id, open: false });
+    const sheetOpen = sheetChoice?.id === question.id ? sheetChoice.open : !!knownIds && !knownIds.has(question.id);
+
+    if (question.kind === 'refused') {
+      const { userMsg, reply } = question;
+      return { sheet: null, card: (
+        <QuestionCard key={question.id} {...common} title={userMsg.text} hint={reply ? plainText(reply.text) : t('home.photoNotRead')}
+          // A photo is not kept, so there is nothing to correct
+          primary={userMsg.receipt ? undefined : {
+            label: t('home.fixText'), onClick: () => setPrefill((prev) => ({ key: (prev?.key ?? 0) + 1, text: userMsg.text })),
+          }} />
+      ) };
+    }
+    if (question.kind === 'retry') {
+      const { userMsg, action } = question;
+      return { sheet: null, card: (
+        <QuestionCard key={question.id} {...common} failed title={userMsg.text}
+          hint={t(action === 'retry_save' ? 'chat.recovery.unconfirmed' : 'chat.recovery.unprocessed')}
+          primary={{ label: t('chat.recovery.retry'), onClick: () => { void (action === 'retry_save' ? retrySave(userMsg) : retryParse(userMsg)); } }} />
+      ) };
+    }
+    if (question.kind === 'receipt') {
+      const { receipt, card } = question;
+      return {
+        card: <QuestionCard key={question.id} {...common} hint={t('home.receiptCheck')}
+          title={receipt.merchant ?? t('chat.receipt.title')} amount={formatAmount(receipt.total, receipt.currency)}
+          primary={{ label: t('home.openReceipt'), onClick: reopen }} />,
+        sheet: (
+          <BottomSheet label={t('chat.receipt.title')} open={sheetOpen} onClose={closeSheet} notice={notice}>
+            <ReceiptCard key={question.id} data={receipt} categories={receiptCategories} folders={expenseFolders} busy={typing}
+              onSave={(groups) => handleReceiptSave(card.id, receipt, groups)}
+              onEdit={(groups) => handleReceiptEdit(receipt, groups)}
+              onCancel={() => { void handleReceiptCancel(card.id, receipt); }} />
+          </BottomSheet>
+        ),
+      };
+    }
+    if (question.kind === 'starter') {
+      const { starter, card } = question;
+      return {
+        card: <QuestionCard key={question.id} {...common} title={starter.pendingText} hint={t('home.starterHint')}
+          primary={{ label: t('home.openStarter'), onClick: reopen }} />,
+        sheet: (
+          <BottomSheet label={t('chat.starter.title')} open={sheetOpen} onClose={closeSheet} notice={notice}>
+            <StarterCategoriesCard key={question.id} pendingText={starter.pendingText}
+              hasCategories={!needsStarter && !starter.fromServer} busy={typing}
+              onActivate={(ids) => starterFlow().activate(card.id, starter, ids)}
+              onContinue={() => starterFlow().continueWithExisting(card.id, starter)}
+              onCustom={() => {
+                closeSheet();
+                setStarterEditor({ botMsgId: card.id, card: starter });
+                setClarifyCatEditor({ type: 'expense', folderId: null });
+              }} />
+          </BottomSheet>
+        ),
+      };
+    }
+
+    const d = question.card.card!.data as Record<string, unknown>;
+    // A category archived since the card was written cannot take the expense
+    const active = new Set((d.isIncome ? allIncomeCats : allExpenseCats).filter((c) => !c.archived).map((c) => c.id));
+    const chips = ((d.chips as { id: string; name: string; icon: string; color: string }[] | undefined) ?? []).filter((chip) => active.has(chip.id));
+    const dated = {
+      parsedDate: d.parsedDate as string | undefined,
+      parsedDateLabel: d.parsedDateLabel as string | undefined,
+      parsedNote: d.parsedNote as string | undefined,
+    };
+    const todayKey = toLocalDateKey(new Date(clock));
+    const day = dated.parsedDate && dated.parsedDate !== todayKey ? dayLabel(dated.parsedDate) : null;
+    // Another day must be seen before the category is tapped
+    const hintOf = (...parts: (string | undefined | false)[]) => [day && `${day}.`, ...parts].filter(Boolean).join(' ');
+    if (d.isIncome) {
+      const context: IncomeClarifyContext = { botMsgId: question.id, userMsgId: d.userMsgId as string | undefined, amount: d.amount as number, ...dated };
+      return { sheet: null, card: (
+        <QuestionCard key={question.id} {...common} chips={chips} hint={hintOf(t('home.whereIncome'))}
+          title={dated.parsedNote || t('quickadd.tabIncome')} amount={`+${formatAmount(context.amount, currency)}`}
+          onChip={(chip) => { void handleIncomeClarifyChip(context, chip); }}
+          onCategories={() => setIncomeCategorySheet(context)} />
+      ) };
+    }
+    const context: ExpenseClarifyContext = {
+      botMsgId: question.id, userMsgId: d.userMsgId as string, amount: d.amount as number,
+      currency: d.currencyCode as Currency | undefined,
+      storeId: d.storeId as string | undefined, storeName: d.storeName as string | undefined, storeGroup: d.storeGroup as string | undefined,
+      ...dated,
+    };
+    const word = d.rememberWord as string | undefined;
+    return { sheet: null, card: (
+      <QuestionCard key={question.id} {...common} chips={chips} splitFirst={Boolean(d.suggestSplit)}
+        title={context.storeName || dated.parsedNote || t('home.expense')} amount={formatAmount(context.amount, context.currency ?? currency)}
+        hint={d.suggestSplit ? hintOf(t('home.usuallySplit')) : hintOf(t('home.whereExpense'), word && t('chat.clarify.rememberWord', { word }))}
+        onChip={(chip) => { void handleExpenseClarifyChip(context, chip); }}
+        onCategories={() => setExpenseCategorySheet(context)}
+        onSplit={() => handleOpenExpenseSplit(context)}
+        onLater={() => { void handleDeferExpense(context); }} />
+    ) };
+  }
+
+  function homeScreen() {
+    const lastUser = messages.findLast((m) => m.kind === 'user');
+    // A question that says the same thing makes the notice a repetition
+    const latest = latestNotice(messages, knownIds);
+    const spoken = questions.some((q) => (q.kind === 'refused' && q.reply?.id === latest?.id)
+      || (q.kind === 'retry' && q.action === 'retry_save' && q.id === lastUser?.id));
+    const notice = spoken ? null : latest;
+    const { card, sheet } = questionParts(notice?.text);
+    const failed = (loadFailed && !monthKnown) || incomeFailed;
+    // An older question steps aside while the new message is being read
+    const reading = typing && lastUser?.status === 'pending';
+    const saved = undoTargets.map((m) => m.card!.data as Record<string, unknown>);
+    const describeSaved = (d: Record<string, unknown>) => {
+      const title = t.cat(d.title as string);
+      const category = d.catName ? t.cat(d.catName as string) : null;
+      return [`${d.isIncome ? '+' : ''}${d.currency as string}\u202F${(d.amount as number).toLocaleString('en-US')}`, title, category !== title && category, d.hint].filter(Boolean).join(' · ');
+    };
+    return (
+      <>
+        <HomeScreen
+          summary={<BudgetSummary mode={budgetMode} spent={displayTotal > 0 ? displaySpent : monthSpent} total={displayTotal}
+            perDay={budgetMode === 'daily' ? undefined : dailyBudget} currency={currency} now={new Date(clock)}
+            compact={!!card} loading={!monthKnown || (budgetMode === 'auto' && !incomeReady)} />}
+          days={days} now={new Date(clock)} loaded={monthKnown && incomeReady}
+          loadFailed={failed}
+          onReload={() => { setReload((n) => n + 1); if (incomeFailed) dispatch(setIncomeStatus('idle')); }}
+          question={reading ? null : card}
+          progress={typing ? (reading ? t('home.reading', { text: lastUser!.text }) : t('home.working')) : null}
+          notice={notice}
+          prefill={prefill}
+          undo={savedBatch && saved.length > 0 ? {
+            key: savedBatch.key,
+            text: saved.length === 1 ? t('home.savedOne', { what: describeSaved(saved[0]) }) : t('home.savedMany', { n: saved.length }),
+            onClose: () => setSavedBatch(null),
+          } : null}
+          onUndo={handleUndoBatch}
+          disabled={typing || !categoriesReady}
+          onSend={handleHomeSend}
+          onPhoto={handleHomePhoto}
+          onPlus={() => router.push('/expenses/new')}
+        />
+        {sheet}
+        {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
+      </>
+    );
+  }
 
   return (
     <>
-    <ChatScreen onSend={handleSend} onPhoto={handlePhoto} onPlus={isDesktop ? () => router.push('/expenses/new') : undefined} disabled={typing || !categoriesReady}>
+    {!isDesktop ? homeScreen() : <ChatScreen onSend={handleSend} onPhoto={handlePhoto} onPlus={() => router.push('/expenses/new')} disabled={typing || !categoriesReady}>
       {/* Pinned today hero */}
       <PinnedToday
         spent={displaySpent}
@@ -1098,7 +1473,7 @@ export default function HomePage() {
 
       {/* Typing indicator */}
       {typing && <Typing />}
-    </ChatScreen>
+    </ChatScreen>}
 
     {/* Income categories — the canonical folder-first picker, same as entry forms */}
     <CategoryFolderPickerSheet

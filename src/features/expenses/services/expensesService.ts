@@ -4,7 +4,7 @@ import {
   collection,
   doc,
   getDoc,
-  getDocs,
+  getDocs, getDocsFromServer,
   query,
   orderBy,
   limit,
@@ -85,12 +85,12 @@ function toSerializable(id: string, data: Record<string, unknown>): Serializable
   };
 }
 
-export async function fetchMonthExpenses(userId: string, month: string): Promise<SerializableExpense[]> {
+export async function fetchMonthExpenses(userId: string, month: string, fromServer = false): Promise<SerializableExpense[]> {
   const [year, m] = month.split('-').map(Number);
   const from = Timestamp.fromDate(new Date(year, m - 1, 1));
   const to = Timestamp.fromDate(new Date(year, m, 1));
 
-  const snap = await getDocs(
+  const snap = await (fromServer ? getDocsFromServer : getDocs)(
     query(expCol(userId), where('date', '>=', from), where('date', '<', to), orderBy('date', 'desc')),
   );
   return snap.docs.map((d) => toSerializable(d.id, d.data()));

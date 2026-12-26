@@ -6,7 +6,7 @@ const base = `http://${FIRESTORE_EMULATOR_HOST}:${FIRESTORE_EMULATOR_PORT}/v1/pr
 
 test('each place has one way in on a phone', async ({ page }) => {
   await login(page, GRACE.email);
-  // Chat carries no second Add button, no bin and no verification card
+  // Home carries no second Add button, no bin and no verification card
   await expect(page.getByPlaceholder('Add expense…')).toBeVisible();
   await expect(page.getByRole('button', { name: 'New Expense' })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Clear chat' })).toHaveCount(0);
@@ -14,6 +14,7 @@ test('each place has one way in on a phone', async ({ page }) => {
 
   // No menu: reports have a tab, settings a gear, categories live inside settings
   const tabBar = page.getByRole('navigation', { name: 'Primary navigation' });
+  await expect(tabBar.getByRole('link')).toHaveText(['Home', 'Transactions', 'Plan', 'Reports']);
   await expect(page.getByRole('button', { name: 'More' })).toHaveCount(0);
   await tabBar.getByRole('link', { name: 'Reports' }).click();
   await expect(page).toHaveURL(/\/analytics$/);
@@ -27,12 +28,13 @@ test('each place has one way in on a phone', async ({ page }) => {
 
   // Income sits beside expenses under the same tab, and Add follows the list
   await tabBar.getByRole('link', { name: 'Transactions' }).click();
+  await expect(page.getByRole('link', { name: 'New Expense' })).toHaveAttribute('href', '/expenses/new');
   const lists = page.getByRole('navigation', { name: 'Transactions' });
   await lists.getByRole('link', { name: 'Income' }).click();
   await expect(page).toHaveURL(/\/income$/);
   await expect(lists.getByRole('link', { name: 'Income' })).toHaveAttribute('aria-current', 'page');
   await expect(tabBar.getByRole('link', { name: 'Transactions' })).toHaveAttribute('aria-current', 'page');
-  await page.getByRole('button', { name: 'Add income' }).click();
+  await page.getByRole('link', { name: 'Add income' }).click();
   await expect(page).toHaveURL(/\/income\/new$/);
 });
 
@@ -46,6 +48,7 @@ test('chat and all entries are cleared from Settings, the entries only after a t
   };
 
   await login(page, GRACE.email);
+  await page.goto('/account/history');
   await expect(page.getByText('lunch 71')).toBeVisible();
   await page.goto('/account');
   await expect(page.getByText('Verify your email', { exact: true })).toBeVisible();

@@ -9,19 +9,26 @@ import { HelpSheet } from './HelpSheet';
 
 interface ComposerProps {
   onSend: (text: string) => void;
-  /** Desktop only: on a phone the tab bar already carries Add */
+  /** Opens the entry form */
   onPlus?: () => void;
   /** A receipt photo picked from the camera or the library */
   onPhoto?: (file: File) => void;
   disabled?: boolean;
   variant?: 'mobile' | 'desktop';
+  /** Text to correct; remount with a new key to replace what is in the line */
+  initialValue?: string;
+  /** Offered while the empty line has the focus; a tap fills the line, it does not send */
+  examples?: string[];
+  /** The «?» with the input examples; on a phone it lives in Settings */
+  showHelp?: boolean;
 }
 
-export function Composer({ onSend, onPlus, onPhoto, disabled, variant = 'mobile' }: ComposerProps) {
+export function Composer({ onSend, onPlus, onPhoto, disabled, variant = 'mobile', initialValue = '', examples, showHelp = false }: ComposerProps) {
   const C = useChatTokens();
   const t = useT();
   const language = useAppSelector((s) => s.ui.language);
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState(initialValue);
+  const [inFocus, setInFocus] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -102,6 +109,23 @@ export function Composer({ onSend, onPlus, onPhoto, disabled, variant = 'mobile'
 
   return (
     <div className="shrink-0" style={{ background: C.bg }}>
+      {examples && inFocus && !focused && !disabled && (
+        <div className="flex flex-wrap gap-2 px-3 pt-2">
+          {examples.map((example) => (
+            <button
+              key={example}
+              type="button"
+              // Keeps the focus, and with it the keyboard, in the line
+              onPointerDown={(e) => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { setValue(example); inputRef.current?.focus(); }}
+              className="min-h-11 rounded-full border border-border bg-card px-3.5 text-[13px] font-semibold active:opacity-70"
+            >
+              {example}
+            </button>
+          ))}
+        </div>
+      )}
       <div
         className="flex items-center gap-2 px-3 pt-2.5"
         style={{
@@ -138,6 +162,8 @@ export function Composer({ onSend, onPlus, onPhoto, disabled, variant = 'mobile'
             value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={handleKey}
+            onFocus={() => setInFocus(true)}
+            onBlur={() => setInFocus(false)}
             placeholder={listening ? t('chat.composer.listening') : t('chat.composer.placeholder')}
             disabled={disabled}
             // min-w-0: an <input> never shrinks below its intrinsic ~20ch width
@@ -174,7 +200,7 @@ export function Composer({ onSend, onPlus, onPhoto, disabled, variant = 'mobile'
               </button>
             </>
           )}
-          <button
+          {showHelp && <button
             type="button"
             onClick={() => setHelpOpen(true)}
             className="fb-touch-target -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xs font-black transition-all active:scale-90"
@@ -182,7 +208,7 @@ export function Composer({ onSend, onPlus, onPhoto, disabled, variant = 'mobile'
             aria-label={t('chat.composer.help')}
           >
             ?
-          </button>
+          </button>}
         </div>
 
         {listening ? micButton : focused ? (

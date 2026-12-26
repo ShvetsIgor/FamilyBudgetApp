@@ -616,13 +616,9 @@ export default function ExpensesPage() {
         {isCurrentMonth && <UpcomingBills maxItems={5} />}
       </div>
 
-      {/* No mobile FAB here: the tab bar's «Add» is the same action, and two
-          add buttons on one screen is exactly the clutter we removed. Pages
-          whose FAB adds something else (income, goal, payment) keep theirs. */}
-
       {/* ── Undo delete toast ── */}
       {undoItem && (
-        <div className="fixed bottom-28 left-4 right-4 z-40 flex items-center gap-3 rounded-2xl bg-foreground px-4 py-3 shadow-xl lg:left-auto lg:right-6 lg:max-w-sm">
+        <div className="fixed bottom-36 left-4 right-4 z-40 flex items-center gap-3 rounded-2xl bg-foreground px-4 py-3 shadow-xl lg:bottom-28 lg:left-auto lg:right-6 lg:max-w-sm">
           <span className="flex-1 text-sm font-semibold text-background truncate">
             {t('expenses.deletedLabel')}: {undoItem.expense.store || undoItem.expense.comment || t('quickadd.tabExpense')}
           </span>

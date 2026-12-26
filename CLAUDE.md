@@ -6,7 +6,7 @@
 
 Primary UX:
 
-- user writes an expense in chat
+- user writes an expense in one line: on a phone it sits on Home, on desktop in the chat
 - app parses amount plus merchant/context
 - app asks only when confidence is low
 - supermarket and mixed purchases should naturally continue into split flow
@@ -41,7 +41,7 @@ Core principle:
   cost every user bytes for a catalog covering ~20% of the keys
 - Visual theme is `mist | press`; dark mode is a separate boolean and must not be inferred from `theme`
 - `<html>` owns `data-theme="mist|press"` and the `dark` class independently through `ThemeProvider`
-- `/home` is the main expense-entry path
+- `/home` is the main expense-entry path: «Главная» on a phone (balance, latest entries, one open question, input line), the chat on desktop
 - `/categories` is an advanced cleanup/library screen, not a primary navigation flow
 - `/expenses` should present split purchases by merchant context when that context exists, while analytics still stay category-based
 - Category reset is allowed to leave expense folders empty; expense-side library entities should only appear after explicit activation or explicit chat choice
@@ -78,12 +78,13 @@ Notes on these commands after the 2026-08-22 toolchain upgrade:
 src/
   app/
     (app)/
-      home/page.tsx               primary chat/orchestration runtime
+      home/page.tsx               entry orchestration: phone Home + desktop chat
       expenses/page.tsx           expense list, search, context/category filters
       expenses/new/page.tsx       split/manual entry runtime
       categories/page.tsx         advanced cleanup/library
       recurring/page.tsx          recurring templates + mark-as-paid flow
   features/
+    home/                         phone Home: open questions, latest entries, screen
     chat/
       bot/                        bot context, save/clarify flow, morning/weekly cards
       parser/                     legacy income parser + merchant dictionaries
@@ -333,6 +334,8 @@ Runtime contract update:
 - Family category names are resolved one `getDoc` at a time on purpose: `firestore.rules` allows `list` on `categories/{uid}` to the owner only, so members can `get` a sibling's non-private category but never enumerate them. Each distinct (member, category) is read once per load; nothing is cached across loads, so a privacy change or an account switch cannot reuse earlier metadata.
 
 ## Change Log
+
+- **2026-12-27** — On a phone `/home` is «Главная», not a conversation (`src/features/home`). `HomePage` keeps every handler and renders by `useIsDesktop`: desktop still shows the chat, a phone shows `HomeScreen`: what is left (`BudgetSummary`, one line while a question is open), the latest entries by day with income in green and outside the day's spend (`recentDays`), and the input line. **Questions**: `openQuestions` derives them from the stored messages (clarify, receipt, starter, unconfirmed or unanswered messages), newest message first, a list in its written order; one shows at a time above the line, and anything older than 7 days stays only in the history. × means «don't record»: an unconfirmed save is checked against its operation receipt first, so a recorded entry is never hidden. Receipt and starter open as sheets; closing one leaves its question waiting. Split from a question now passes `keep=1` and leaves the card, so closing the form no longer loses the purchase. Undo sits above the line for 15 seconds and takes back every entry of the last message. `/баланс`, `/неделя`, `/помощь` on a phone open Budget, Reports and the tips. **Tabs**: Home, Transactions, Plan, Reports; Add left the bar for the input row and a round button on `/expenses` and `/income` (`AddFab`); a dot on Home says a question waits. `useChatMessages` therefore runs in `AppShell`. **Settings** gained the tips and `/account/history` (read-only, latest 100 messages). **Return to the app** (`useMonthRefresh`): `visibilitychange`/`pageshow` re-read the current month from the SERVER, at most every 15 s, and `syncMonth` merges it without losing what changed on the device meanwhile; a saved card for an entry not loaded triggers the same read. **Nothing gets lost** (pre-release reviews): a message answered with words only (AI unavailable, no amount) or a photo never read is a question too (`refused`), until the next message replaces it for good; a message counts as answered only by a card that names it or the words right after it, so a digest or a Siri card cannot hide it. × reads the operation receipt for EVERY question; when an entry exists it is shown, not hidden. `messagesService` writes stop waiting for the server after 4 s (at once offline): awaiting the acknowledgement locked the line and every question until reconnect. A list is split in one batch (`addListItems`, ids `{list}-0..n`, each with its parsed draft), so an app closed halfway keeps every purchase and its date. Starter setup puts the message back to `pending` before the parse. An archived category is not offered in a question. The split form leaves `saveAttempt` when a save fails. `reloadOnOnline: false`: Serwist reloaded the page on every reconnect and dropped what was being typed; `useMonthRefresh` listens to `online` instead, and a new day is booked and read from the server. A failed income load is `status: 'error'` with a retry. `expenses.loadedMonths` keeps the totals on screen when returning to Home. Tests: `i18n.usedKeys` (every `t('…')` key exists in both catalogs), `chat.messagesOffline`, `home.questions`, `home.recentAndSync`, `nav.simplified`, E2E `home` (seeded Kim) and the chat specs moved to Home. Baseline: lint clean, tsc clean, unit **1253**, E2E **41** + smoke **14**, build clean; rules untouched. Not committed or released.
 
 - **2026-12-27** — The expense form starts in the category used most this month, and the category picker no longer opens the keyboard. The default used to come from the recency-weighted device memory, whose count stops mattering after 10 saves, so in practice the last category won. `mostUsedCategoryIds` (`expenses/utils/categoryFrequency.ts`) counts this month's own purchases without recurring payments, a tie goes to the later one; before the first purchase of the month the order is by all saves on the device. A known merchant's own category still wins. The form loads the month itself when opened directly, and a late load never swaps the category once the user has typed or opened the picker. **Picker**: search is focused only on desktop; without a merchant the first block is «Частые» (up to 8, `suggestedTitle`), and changing a chosen category starts from the top instead of inside its folder. Desktop quick-add is unchanged. Tests: `expenses.categoryFrequency` (3), `categories.folderPickerEdit` (+1), E2E `expense-category` (seeded Judy). Baseline: lint clean, tsc clean, unit **1218**, E2E **37** + smoke **14**, build clean; rules untouched. Not committed or released.
 

@@ -1,32 +1,30 @@
 'use client';
 
-import { MessageCircle, ReceiptText, PlusCircle, WalletCards, BarChart2 } from 'lucide-react';
+import { House, ReceiptText, WalletCards, BarChart2 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useT } from '@/shared/hooks/useT';
+import { useOpenQuestionCount } from '@/features/home/hooks/useOpenQuestionCount';
 import { cn } from '@/shared/utils/cn';
 import { PLAN_ROUTES, TRANSACTION_ROUTES, inRoutes } from './SectionTabs';
 
 /**
- * iOS-style tab bar: five equal, flat items — no raised centre button (that
- * is a Material FAB pattern and made the bar look busy), no per-item nudging.
+ * iOS-style tab bar: four equal, flat places. Adding is not a place: it lives
+ * on Home (the line to type in) and on the lists (`AddFab`).
  * Translucent surface + hairline top border, 44pt targets, safe-area inset.
  */
 export function MobileBottomNav() {
   const pathname = usePathname();
-  const router = useRouter();
   const t = useT();
 
   const isAdding = pathname === '/expenses/new' || pathname === '/income/new';
   const isTransactions = inRoutes(pathname, TRANSACTION_ROUTES) && !isAdding;
   const isPlan = inRoutes(pathname, PLAN_ROUTES);
-  // One Add button: it adds what the current list holds
-  const addsIncome = inRoutes(pathname, ['/income']);
+  const waiting = useOpenQuestionCount() > 0 && pathname !== '/home';
 
   const items = [
-    { key: 'chat', icon: MessageCircle, label: t('nav.chat'), href: '/home', active: pathname === '/home' },
+    { key: 'home', icon: House, label: t('nav.home'), href: '/home', active: pathname === '/home' },
     { key: 'expenses', icon: ReceiptText, label: t('nav.transactions'), href: '/expenses', active: isTransactions },
-    { key: 'add', icon: PlusCircle, label: t('nav.add'), href: addsIncome ? '/income/new' : '/expenses/new', active: false },
     { key: 'plan', icon: WalletCards, label: t('nav.plan'), href: '/budget', active: isPlan },
     { key: 'reports', icon: BarChart2, label: t('nav.reports'), href: '/analytics', active: inRoutes(pathname, ['/analytics']) },
   ];
@@ -49,30 +47,18 @@ export function MobileBottomNav() {
         minHeight: 52,
       }}
     >
-      {items.map(({ key, icon: Icon, label, href, active }) =>
-        key === 'add' ? (
-          <button
-            key={key}
-            type="button"
-            onClick={() => router.push(href)}
-            className={itemClass(false)}
-            aria-label={t(addsIncome ? 'income.add' : 'topbar.addTransaction')}
-          >
-            <Icon className="h-[25px] w-[25px]" strokeWidth={1.9} />
-            <span className="truncate">{label}</span>
-          </button>
-        ) : (
-          <Link
-            key={key}
-            href={href}
-            className={itemClass(active)}
-            aria-current={active ? 'page' : undefined}
-          >
+      {items.map(({ key, icon: Icon, label, href, active }) => (
+        <Link key={key} href={href} className={itemClass(active)} aria-current={active ? 'page' : undefined}>
+          <span className="relative">
             <Icon className="h-[25px] w-[25px]" strokeWidth={active ? 2.3 : 1.9} />
-            <span className="truncate">{label}</span>
-          </Link>
-        ),
-      )}
+            {key === 'home' && waiting && (
+              <span role="img" aria-label={t('home.questionWaiting')}
+                className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-background bg-destructive" />
+            )}
+          </span>
+          <span className="truncate">{label}</span>
+        </Link>
+      ))}
     </nav>
   );
 }

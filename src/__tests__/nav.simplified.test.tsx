@@ -19,6 +19,8 @@ import { setRecurring } from '@/features/recurring/store/recurringSlice';
 import { setExpenses } from '@/features/expenses/store/expensesSlice';
 import { SectionTabs } from '@/shared/components/SectionTabs';
 import { MobileBottomNav } from '@/shared/components/MobileBottomNav';
+import { AddFab } from '@/shared/components/AddFab';
+import { setMessages } from '@/features/chat/store/chatSlice';
 import { ChatHeader } from '@/features/chat/components/ChatHeader';
 import { DataCard } from '@/features/account/DataCard';
 
@@ -64,20 +66,38 @@ describe('SectionTabs', () => {
 });
 
 describe('MobileBottomNav', () => {
-  it.each([['/home', '/expenses/new'], ['/expenses', '/expenses/new'], ['/income', '/income/new'], ['/income/i1', '/income/new']])(
-    'Add on %s opens %s', (path, target) => {
-      at(path, <MobileBottomNav />);
-      fireEvent.click(screen.getByRole('button', { name: target === '/income/new' ? 'Add income' : 'New Expense' }));
-      expect(nav.push).toHaveBeenCalledWith(target);
-    });
+  it('says on other screens that a question waits, and is quiet on Home', () => {
+    const at0 = new Date().toISOString();
+    store.dispatch(setMessages([
+      { id: 'm1', userId: 'u1', senderId: 'u1', kind: 'user', text: 'x 5', status: 'clarifying', createdAt: at0 },
+      { id: 'b1', userId: 'u1', senderId: 'bot', kind: 'bot', text: '', status: 'clarifying', createdAt: at0, card: { kind: 'clarify', data: { userMsgId: 'm1', amount: 5, chips: [] } } },
+    ]));
+    at('/budget', <MobileBottomNav />);
+    expect(screen.getByRole('img', { name: 'A question is waiting' })).toBeInTheDocument();
+    cleanup();
+    at('/home', <MobileBottomNav />);
+    expect(screen.queryByRole('img', { name: 'A question is waiting' })).toBeNull();
+    store.dispatch(setMessages([]));
+  });
   it('highlights Transactions for income too', () => {
     at('/income/i1', <MobileBottomNav />);
     expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Transactions');
   });
   it('ends with Reports, not a menu', () => {
     at('/analytics', <MobileBottomNav />);
-    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Chat', 'Transactions', 'Plan', 'Reports']);
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Home', 'Transactions', 'Plan', 'Reports']);
     expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Reports');
+  });
+});
+
+describe('AddFab', () => {
+  it.each([['/expenses', 'New Expense', '/expenses/new'], ['/income', 'Add income', '/income/new']])('on %s adds what the list holds', (path, name, target) => {
+    at(path, <AddFab />);
+    expect(screen.getByRole('link', { name })).toHaveAttribute('href', target);
+  });
+  it.each(['/home', '/budget', '/income/i1', '/expenses/new'])('stays away from %s', (path) => {
+    at(path, <AddFab />);
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });
 

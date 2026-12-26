@@ -577,6 +577,12 @@ export function FastExpenseEntry({
         router.replace(fromChat ? '/home' : '/expenses');
       }
     } catch (error) {
+      if (initialUserMsgId) {
+        // It may have been booked all the same: whoever drops the question must check first
+        void import('@/features/chat/services/messagesService').then(({ updateMessage }) => updateMessage(user.id, initialUserMsgId, {
+          saveAttempt: { categoryId: effectiveCatId, startedAt: new Date().toISOString() },
+        })).catch(() => {});
+      }
       window.alert(error instanceof Error && error.message === 'linked-expense-use-original-flow'
         ? t('expenses.linkedEditError') : t('common.error'));
       // Only the FINANCIAL write reaches here — re-enable retry.

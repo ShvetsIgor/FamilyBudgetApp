@@ -11,7 +11,7 @@ const m = vi.hoisted(() => ({ receipt: false }));
 vi.mock('@/shared/lib/firebase', () => ({ getDb: () => ({}) }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db: unknown, ...parts: string[]) => parts.join('/'),
-  getDoc: vi.fn(async () => ({ exists: () => m.receipt })),
+  getDoc: vi.fn(async () => ({ exists: () => m.receipt, data: () => ({ kind: 'expense', entryId: 'e1' }) })),
 }));
 vi.mock('@/features/expenses/services/expensesService', () => ({ addExpense: vi.fn() }));
 vi.mock('@/features/income/services/incomeService', () => ({ addIncome: vi.fn() }));

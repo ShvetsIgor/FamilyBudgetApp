@@ -8,7 +8,7 @@ import { setUser } from '@/features/auth/store/authSlice';
 import { setRecurring } from '@/features/recurring/store/recurringSlice';
 import { fetchRecurring } from '@/features/recurring/services/recurringService';
 import { setFamily, setMembers, setPendingInvite } from '@/features/family/store/familySlice';
-import { setIncome } from '@/features/income/store/incomeSlice';
+import { setIncome, setIncomeStatus } from '@/features/income/store/incomeSlice';
 import { loadCurrentMonthIncomes } from '@/features/income/services/incomeStartupService';
 import { setBudgets } from '@/features/budget/store/budgetSlice';
 import { addNotification, hydrateNotifications } from '@/features/notifications/store/notificationsSlice';
@@ -145,7 +145,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         createdAt: new Date().toISOString(), dedupeUnreadKind: true,
       })))
         .then((list) => { if (appStore.getState().auth.user?.id === user.id) dispatch(setIncome(list)); })
-        .catch(() => {});
+        // Not «idle»: that would load again at once, for ever. Home offers a retry.
+        .catch(() => { if (appStore.getState().auth.user?.id === user.id) dispatch(setIncomeStatus('error')); });
     }
   }, [user, incomeStatus, dispatch, appStore, t]);
 

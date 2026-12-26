@@ -1,5 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import type { SerializableIncome } from '@/shared/types';
+import { syncMonth, type MonthSync } from '@/shared/utils/syncMonth';
 
 interface IncomeState {
   list: SerializableIncome[];
@@ -26,11 +27,15 @@ const incomeSlice = createSlice({
     removeIncome(state, action: PayloadAction<string>) {
       state.list = state.list.filter((i) => i.id !== action.payload);
     },
+    syncMonthIncome(state, action: PayloadAction<MonthSync<SerializableIncome>>) {
+      state.list = syncMonth(state.list, action.payload);
+      state.status = 'ready';
+    },
     setIncomeStatus(state, action: PayloadAction<IncomeState['status']>) {
       state.status = action.payload;
     },
   },
 });
 
-export const { setIncome, prependIncome, updateIncome, removeIncome, setIncomeStatus } = incomeSlice.actions;
+export const { setIncome, prependIncome, updateIncome, removeIncome, syncMonthIncome, setIncomeStatus } = incomeSlice.actions;
 export default incomeSlice.reducer;

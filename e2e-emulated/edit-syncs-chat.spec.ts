@@ -24,6 +24,10 @@ test('correcting an income amount corrects its chat card', async ({ page }) => {
 
   await page.goto('/home');
   await expect(page.getByText(/^\+₪\s4,329$/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/^\+₪\s4,321$/)).toHaveCount(0);
+
+  await page.goto('/account/history');
+  await expect(page.getByText(/^\+₪\s4,329$/)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('edited', { exact: true })).toBeVisible();
   await expect(page.getByText(/^\+₪\s4,321$/)).toHaveCount(0);
 });

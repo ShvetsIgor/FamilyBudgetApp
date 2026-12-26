@@ -11,7 +11,7 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/
 import { doc, setDoc, Timestamp } from 'firebase/firestore';
 import {
   E2E_PROJECT_ID, AUTH_EMULATOR, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT,
-  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY,
+  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY, KIM,
 } from './constants';
 
 async function createAuthUser(email: string, password: string): Promise<string> {
@@ -39,6 +39,7 @@ export interface SeededUsers {
   heidiUid: string;
   ivyUid: string;
   judyUid: string;
+  kimUid: string;
 }
 
 function profile(uid: string, name: string, email: string, extra: Record<string, unknown> = {}) {
@@ -62,6 +63,7 @@ export async function seedEmulators(): Promise<SeededUsers> {
   const heidiUid = await createAuthUser(HEIDI.email, PASSWORD);
   const ivyUid = await createAuthUser(IVY.email, PASSWORD);
   const judyUid = await createAuthUser(JUDY.email, PASSWORD);
+  const kimUid = await createAuthUser(KIM.email, PASSWORD);
 
   const testEnv: RulesTestEnvironment = await initializeTestEnvironment({
     projectId: E2E_PROJECT_ID,
@@ -158,6 +160,17 @@ export async function seedEmulators(): Promise<SeededUsers> {
       });
     }
 
+    // Kim: one category, one purchase today
+    await setDoc(doc(db, 'users', kimUid), profile(kimUid, KIM.name, KIM.email));
+    await setDoc(doc(db, 'categories', kimUid, 'expense', 'kim-food'), {
+      userId: kimUid, name: 'Food', icon: 'box', color: '#8AA9D6', type: 'expense', order: 0, isPrivate: false,
+    });
+    await setDoc(doc(db, 'expenses', kimUid, 'items', 'kim-1'), {
+      userId: kimUid, amount: 40, currency: 'ILS', categoryId: 'kim-food', store: 'Corner shop',
+      date: Timestamp.now(), paymentMethod: 'card', tags: [], privacy: 'regular', splits: [],
+      isRecurring: false, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+    });
+
     // Ivy: eight bills due today, a goal and today's purchase
     await setDoc(doc(db, 'users', ivyUid), profile(ivyUid, IVY.name, IVY.email));
     await setDoc(doc(db, 'categories', ivyUid, 'expense', 'ivy-cat'), {
@@ -251,5 +264,5 @@ export async function seedEmulators(): Promise<SeededUsers> {
   });
 
   await testEnv.cleanup();
-  return { aliceUid, bobUid, carolUid, daveUid, erinUid, frankUid, graceUid, heidiUid, ivyUid, judyUid };
+  return { aliceUid, bobUid, carolUid, daveUid, erinUid, frankUid, graceUid, heidiUid, ivyUid, judyUid, kimUid };
 }

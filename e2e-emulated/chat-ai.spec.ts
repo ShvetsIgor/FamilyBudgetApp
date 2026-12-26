@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { ALICE, E2E_PROJECT_ID, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT } from './constants';
-import { cardFor, login } from './helpers';
+import { login, questionFor } from './helpers';
 import { format } from 'date-fns';
 
 // Real auth, chat persistence and expense writes against emulators; only Groq's
@@ -25,8 +25,7 @@ test('AI draft stays unsaved until category confirmation, then survives reload w
   });
   await login(page, ALICE.email);
   await send(page, 'Milk twenty five dollars yesterday');
-  await expect(page.getByText('25.5 $', { exact: true }).filter({ visible: true })).toBeVisible();
-  await expect(page.getByText(format(new Date(expense.date + 'T12:00:00'), 'd MMM yyyy'), { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(questionFor(page, '25.5', '$')).toContainText('AI test market');
   const base = `http://${FIRESTORE_EMULATOR_HOST}:${FIRESTORE_EMULATOR_PORT}/v1/projects/${E2E_PROJECT_ID}/databases/(default)/documents`;
   const readExpenses = async () => (await (await request.get(`${base}/expenses/${uid}/items`, {
     headers: { Authorization: 'Bearer owner' }, // emulator-only admin token
@@ -47,8 +46,9 @@ test('AI draft stays unsaved until category confirmation, then survives reload w
   expect(stats.fields.totalsByCurrency.mapValue.fields.USD.doubleValue).toBe(25.5);
   expect(stats.fields.byCategoryByCurrency.mapValue.fields.USD.mapValue.fields['cat-groceries'].doubleValue).toBe(25.5);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
-  await expect(page.getByText(/^\$\s*25.5$/).filter({ visible: true })).toBeVisible();
+  const row = page.getByTestId('home-recent').getByRole('link', { name: /AI test market/ });
+  await expect(row).toContainText(/\$\s25\.5/);
+  await expect(page.getByTestId('home-question')).toHaveCount(0);
   await page.goto('/expenses');
   await expect(page.getByText(/\$\s*25\.5/).filter({ visible: true }).first()).toBeVisible();
 });
@@ -66,7 +66,13 @@ test('Split carries the AI amount, currency and date into the entry form', async
   await page.getByRole('button', { name: 'Close', exact: true }).last().click();
   await page.getByRole('button', { name: 'Close', exact: true }).first().click();
   await expect(page).toHaveURL(/\/home$/);
-  await expect(page.getByRole('button', { name: 'Groceries', exact: true })).toHaveCount(0);
+  // Leaving the form loses nothing: the question is back, and only × drops it
+  await expect(questionFor(page, '25.5', '$')).toContainText('Split test market');
+  await page.getByRole('button', { name: 'Don’t record' }).click();
+  await expect(page.getByTestId('home-question')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('home-recent')).toBeVisible();
+  await expect(page.getByTestId('home-question')).toHaveCount(0);
 });
 
 test('provider failure shows an actionable message instead of a guessed expense', async ({ page }) => {
@@ -74,7 +80,17 @@ test('provider failure shows an actionable message instead of a guessed expense'
   await login(page, ALICE.email);
   await send(page, 'Dinner 30 dollars');
   await expect(page.getByText('AI is temporarily unavailable. Expense not saved. Try later or add it manually using “+”.').filter({ visible: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Groceries', exact: true })).toHaveCount(0);
+  // Leaving Home must not hide that nothing was recorded
+  const question = page.getByTestId('home-question');
+  await page.getByRole('link', { name: 'Reports' }).click();
+  await expect(page.getByRole('img', { name: 'A question is waiting' })).toBeVisible();
+  await page.getByRole('link', { name: /Home/ }).click();
+  await expect(question).toContainText('Dinner 30 dollars');
+  // The text comes back into the line instead of being typed again
+  await question.getByRole('button', { name: 'Correct it' }).click();
+  await expect(page.getByPlaceholder('Add expense…')).toHaveValue('Dinner 30 dollars');
+  await question.getByRole('button', { name: 'Don’t record' }).click();
+  await expect(question).toHaveCount(0);
 });
 
 test('supermarket shorthand offers Groceries and works again after confirmation and reload', async ({ page }) => {
@@ -87,7 +103,7 @@ test('supermarket shorthand offers Groceries and works again after confirmation 
   });
   await login(page, ALICE.email);
   await send(page, 'Рами Леви 250');
-  await expect(page.getByText('250 ₪', { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(questionFor(page, '250')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Split receipt', exact: true }).filter({ visible: true })).toBeVisible();
   await page.getByRole('button', { name: 'Groceries', exact: true }).filter({ visible: true }).click();
   await expect(page.getByRole('button', { name: 'Groceries', exact: true })).toHaveCount(0);
@@ -97,13 +113,13 @@ test('supermarket shorthand offers Groceries and works again after confirmation 
     .some((key) => key.startsWith('suggestionMemory_v2_') && localStorage.getItem(key)!.includes('рами леви')))).toBe(true);
   await page.reload();
   await send(page, 'Рами Леви 100');
-  await expect(page.getByText('100 ₪', { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(questionFor(page, '100')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Groceries', exact: true }).filter({ visible: true })).toBeVisible();
   const history = await page.evaluate(() => Object.keys(localStorage)
     .filter((key) => key.startsWith('suggestionMemory_v2_'))
     .map((key) => JSON.parse(localStorage.getItem(key)!).merchants['рами леви']));
   expect(history).toContainEqual([expect.objectContaining({ categoryId: 'cat-groceries', count: 1 })]);
   // Leave Alice's chat without an open card: later specs share it
-  await cardFor(page, '100 ₪').getByRole('button', { name: 'Groceries', exact: true }).click();
-  await expect(cardFor(page, '100 ₪')).toHaveCount(0);
+  await questionFor(page, '100').getByRole('button', { name: 'Groceries', exact: true }).click();
+  await expect(questionFor(page, '100')).toHaveCount(0);
 });

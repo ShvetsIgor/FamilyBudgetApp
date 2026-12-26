@@ -2,7 +2,7 @@ import path from 'node:path';
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { format } from 'date-fns';
 import { ALICE, AUTH_EMULATOR, E2E_PROJECT_ID, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT, PASSWORD } from './constants';
-import { cardFor, login } from './helpers';
+import { login, questionFor } from './helpers';
 
 // Real auth, chat and Firestore writes; only the Groq-backed parse responses are stubbed.
 const base = `http://${FIRESTORE_EMULATOR_HOST}:${FIRESTORE_EMULATOR_PORT}/v1/projects/${E2E_PROJECT_ID}/databases/(default)/documents`;
@@ -42,21 +42,23 @@ test('one message with two purchases becomes two confirmable expenses', async ({
   });
   await login(page, ALICE.email);
   await send(page, 'bread 12, massage 18');
-  await expect(page.getByText('Expenses in this message: 2 — confirm each one.').filter({ visible: true })).toBeVisible();
-  await expect(page.getByText('Bread · 12 ₪').filter({ visible: true })).toBeVisible();
-  await expect(page.getByText('Massage · 18 ₪').filter({ visible: true })).toBeVisible();
+  // Asked one by one, in the order they were written
+  await expect(questionFor(page, '12')).toContainText('Bread');
+  await expect(questionFor(page, '12')).toContainText('1 more');
   expect(calls).toBe(1);
   expect((await expenses(request, uid)).length).toBe(before); // nothing saved before confirmation
 
-  // Both cards first: while the chat is still writing the second, a tap is ignored by design
-  await expect(cardFor(page, '18 ₪')).toBeVisible();
-  // Each purchase is confirmed on its own card
-  await cardFor(page, '12 ₪').getByRole('button', { name: 'Groceries', exact: true }).click();
+  await questionFor(page, '12').getByRole('button', { name: 'Groceries', exact: true }).click();
   await expect.poll(async () => (await expenses(request, uid)).length).toBe(before + 1);
-  await cardFor(page, '18 ₪').getByRole('button', { name: 'Therapy', exact: true }).click();
+  await questionFor(page, '18').getByRole('button', { name: 'Therapy', exact: true }).click();
   await expect.poll(async () => (await expenses(request, uid)).length).toBe(before + 2);
   const recorded = (await expenses(request, uid)).map((e) => [amountOf(e.fields.amount), e.fields.categoryId.stringValue]);
   expect(recorded).toEqual(expect.arrayContaining([[12, 'cat-groceries'], [18, 'cat-therapy']]));
+
+  // One message, one Undo: both go
+  await expect(page.getByText('Recorded: 2')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(async () => (await expenses(request, uid)).length).toBe(before);
 });
 
 test('choosing a category teaches the word, and the next message offers it first', async ({ page, request }) => {
@@ -65,7 +67,7 @@ test('choosing a category teaches the word, and the next message offers it first
     draft({ amount: Number(route.request().postDataJSON().text.match(/\d+/)[0]), description: 'Shmulik', categoryId: 'cat-groceries' }) } }));
   await login(page, ALICE.email);
   await send(page, 'Шмулик 50');
-  await expect(page.getByText('I’ll remember “шмулик” for next time').filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(/I’ll remember “шмулик” for next time/)).toBeVisible();
   await page.getByRole('button', { name: 'Category', exact: true }).filter({ visible: true }).last().click();
   await page.getByRole('button', { name: 'Without folder' }).filter({ visible: true }).click();
   await page.getByText('Therapy', { exact: true }).filter({ visible: true }).last().click();
@@ -73,11 +75,11 @@ test('choosing a category teaches the word, and the next message offers it first
     .fields?.categoryId?.stringValue).toBe('cat-therapy');
 
   await send(page, 'шмулик 70');
-  await expect(page.getByText('70 ₪', { exact: true }).filter({ visible: true })).toBeVisible();
-  const chips = cardFor(page, '70 ₪').getByRole('button', { name: /^(Therapy|Groceries)$/ });
+  await expect(questionFor(page, '70')).toBeVisible();
+  const chips = questionFor(page, '70').getByRole('button', { name: /^(Therapy|Groceries)$/ });
   await expect(chips).toHaveText(['Therapy', 'Groceries']); // the taught category leads the model's guess
   await chips.first().click();
-  await expect(page.getByText('70 ₪', { exact: true }).filter({ visible: true })).toHaveCount(0);
+  await expect(questionFor(page, '70')).toHaveCount(0);
 });
 
 test('a receipt photo becomes one expense split across confirmed categories', async ({ page, request }) => {
@@ -98,7 +100,7 @@ test('a receipt photo becomes one expense split across confirmed categories', as
   await expect(page.getByPlaceholder('Add expense…').filter({ visible: true })).toBeEnabled({ timeout: 20_000 });
   await page.getByTestId('receipt-photo-input').first().setInputFiles(path.join(__dirname, '../ai-evals/fixtures/receipt-shufersal.jpg'));
 
-  await expect(page.getByText('Shufersal Deal').filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('Shufersal Deal')).toBeVisible();
   expect(received).toMatch(/^data:image\/jpeg;base64,/); // compressed on the device, sent as JPEG
   const save = page.getByRole('button', { name: /^Save ₪/ }).filter({ visible: true });
   await expect(save).toBeDisabled();
@@ -107,8 +109,13 @@ test('a receipt photo becomes one expense split across confirmed categories', as
   await page.getByRole('button', { name: 'Without folder' }).filter({ visible: true }).click();
   await page.getByText('Therapy', { exact: true }).filter({ visible: true }).last().click();
   await expect(save).toBeEnabled();
+  // Putting the sheet away keeps the choice
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Check the receipt' }).click();
+  await expect(save).toBeEnabled();
   await save.click();
-  await expect(page.getByText('Receipt · 2 categories').filter({ visible: true })).toBeVisible();
+  await expect(page.getByTestId('home-recent').getByRole('link', { name: /Shufersal Deal/ })).toBeVisible();
 
   const saved = (await expenses(request, uid)).find((e) => e.fields.store?.stringValue === 'Shufersal Deal');
   expect(saved).toBeTruthy();
@@ -118,7 +125,7 @@ test('a receipt photo becomes one expense split across confirmed categories', as
   expect(splits).toEqual([['cat-groceries', 29.2]]);
 
   await page.reload();
-  await expect(page.getByText('Receipt · 2 categories').filter({ visible: true })).toBeVisible();
+  await expect(page.getByTestId('home-recent').getByRole('link', { name: /Shufersal Deal/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Save ₪/ })).toHaveCount(0);
 });
 
@@ -147,8 +154,8 @@ test('a misread receipt is corrected in the form: closing keeps the card, saving
 
   // Closing the form comes back to the untouched card and photo message
   await page.goBack();
+  await page.getByRole('button', { name: 'Check the receipt' }).click(); // it waits, it does not cover the screen again
   await expect(edit).toBeVisible();
-  await expect(page.getByText('📷 Receipt photo').filter({ visible: true }).last()).toBeVisible();
 
   // Saving from the form books one expense and the card is gone, also after a reload
   await edit.click();

@@ -7,6 +7,7 @@ import { setDarkMode, setTheme, setCurrency, setLanguage, setWeekStart, type Wee
 import { signOut, hasPasswordProvider } from '@/features/auth/services/authService';
 import { ChangePasswordSheet } from '@/features/auth/components/ChangePasswordSheet';
 import { DeleteAccountSheet } from '@/features/account/DeleteAccountSheet';
+import { HelpSheet } from '@/features/chat/components/HelpSheet';
 import { DataCard } from '@/features/account/DataCard';
 import { VerifyEmailBanner } from '@/features/auth/components/VerifyEmailBanner';
 import { ShortcutTokens } from '@/features/shortcuts/components/ShortcutTokens';
@@ -73,6 +74,7 @@ export default function AccountPage() {
   const [nameSaving, setNameSaving] = useState(false);
   const t = useT();
   const isDesktop = useIsDesktop();
+  const [helpOpen, setHelpOpen] = useState(false);
   const dfLocale = useDateFnsLocale();
 
   const [notifPermission, setNotifPermission] = useState<string>(() => getNotificationPermission());
@@ -617,6 +619,8 @@ export default function AccountPage() {
         {mobileLabel(t('common.budget'))}
         {mobileCard(<>
           <Link href="/categories">{mobileRow(<StickerIcon icon="box" color="#E07A5F" className="h-6 w-6" />, '#F2CC8F22', t('account.categories'))}</Link>
+          <button type="button" className="w-full text-left" onClick={() => setHelpOpen(true)}>{mobileRow(<StickerIcon icon="star" color="#E07A5F" className="h-6 w-6" />, '#E07A5F22', t('chat.help.title'))}</button>
+          <Link href="/account/history">{mobileRow(<StickerIcon icon="book" color="#8AA9D6" className="h-6 w-6" />, '#8AA9D622', t('home.history'))}</Link>
         </>)}
 
         {mobileLabel(t('account.appearance'))}
@@ -735,6 +739,7 @@ export default function AccountPage() {
       </div>
       )}
 
+      {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}
       {deleteOpen && <DeleteAccountSheet onClose={() => setDeleteOpen(false)} />}
       {passwordOpen && canChangePassword && (
         <ChangePasswordSheet onClose={() => setPasswordOpen(false)} />

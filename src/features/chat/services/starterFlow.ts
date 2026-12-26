@@ -1,7 +1,9 @@
 import type { UnknownAction } from '@reduxjs/toolkit';
 import type { Category, CategoryFolder, CategoryType, Language } from '@/shared/types';
 import type { ParseResult, SerializableChatMessage, StarterCardData } from '@/shared/types/message';
-import type { addMessage as addMessageFn, updateMessage as updateMessageFn } from './messagesService';
+import type {
+  addListItems as addListItemsFn, addMessage as addMessageFn, updateMessage as updateMessageFn,
+} from './messagesService';
 import type {
   activateStarterCategories as activateFn,
 } from '@/features/categories/services/starterCategories';
@@ -31,6 +33,7 @@ export interface StarterFlowDeps {
   setTyping(on: boolean): void;
   addMessage: typeof addMessageFn;
   updateMessage: typeof updateMessageFn;
+  addListItems: typeof addListItemsFn;
   parse(text: string, uid: string, referenceDate?: string): Promise<ChatParseOutcome>;
   /** The normal reply to a parsed message: saved card, clarify chips, Split. */
   reply(uid: string, userMsg: SerializableChatMessage, parsed: ParseResult): Promise<void>;
@@ -73,7 +76,7 @@ export function createStarterFlow(deps: StarterFlowDeps) {
    * the message was originally written, so «yesterday» keeps its meaning when
    * the message is finished later.
    */
-  async function continueMessage(uid: string, userMsg: SerializableChatMessage, referenceDate?: string) {
+  async function continueMessage(uid: string, userMsg: SerializableChatMessage, referenceDate?: string): Promise<void> {
     const outcome = await deps.parse(userMsg.text, uid, referenceDate);
     if (!isCurrent(uid)) return;
     if (outcome.kind === 'parsed') {
@@ -83,21 +86,23 @@ export function createStarterFlow(deps: StarterFlowDeps) {
     if (outcome.kind === 'multi') {
       // Each purchase becomes its own message: its own card, its own
       // operation id (no list item can be booked twice), its own retry.
-      await deps.updateMessage(uid, userMsg.id, { status: 'saved' });
-      if (!isCurrent(uid)) return;
-      await deps.addMessage({ userId: uid, senderId: 'bot', kind: 'bot', status: 'saved', text: deps.multiIntro(outcome.items.length) });
-      for (const parsed of outcome.items) {
+      const items = await deps.addListItems(
+        uid, userMsg.id, deps.multiIntro(outcome.items.length),
+        outcome.items.map((parsed) => ({ text: derivedItemText(parsed), parsed })),
+      );
+      for (const [index, parsed] of outcome.items.entries()) {
         if (!isCurrent(uid)) return;
-        const item = await deps.addMessage({
-          userId: uid, senderId: uid, kind: 'user', status: 'pending', derivedFrom: userMsg.id,
-          text: derivedItemText(parsed),
-        });
-        if (!isCurrent(uid)) return;
-        await deps.reply(uid, item, parsed);
+        await deps.reply(uid, items[index], parsed);
       }
       return;
     }
-    await deps.updateMessage(uid, userMsg.id, { status: 'clarifying' });
+    // Words are tied to the last message only; an older one, finished later,
+    // stays open as «not processed» instead of vanishing with its refusal
+    const known = deps.messages().filter((message) => message.kind === 'user' && !message.derivedFrom);
+    const overtaken = known.some((message) => message.id === userMsg.id) && known.at(-1)!.id !== userMsg.id;
+    await deps.updateMessage(uid, userMsg.id, {
+      status: outcome.kind !== 'needs_categories' && overtaken ? 'failed' : 'clarifying',
+    });
     if (!isCurrent(uid)) return;
     if (outcome.kind === 'needs_categories') {
       await postCard(uid, {
@@ -140,6 +145,8 @@ export function createStarterFlow(deps: StarterFlowDeps) {
     try {
       const count = await setup(uid);
       if (!isCurrent(uid)) return;
+      // Unanswered again, so an app closed during the parse offers it for a retry
+      await deps.updateMessage(uid, card.userMsgId, { status: 'pending' }).catch(() => {});
       await deps.updateMessage(uid, botMsgId, { card: { kind: 'starter', data: { ...card, resolved: { count } } } });
       if (!isCurrent(uid)) return;
       await continueMessage(uid, starterContinuationMessage(card, deps.messages(), uid), card.writtenOn);

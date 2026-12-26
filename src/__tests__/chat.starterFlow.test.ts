@@ -55,6 +55,9 @@ function harness({ categories = [] as Category[], outcome = { kind: 'parsed', pa
     updateMessage: vi.fn(async (_uid: string, id: string, updates: Record<string, unknown>) => {
       log.push(`update:${id}:${Object.keys(updates).join(',')}`);
     }),
+    addListItems: vi.fn(async (_uid: string, listId: string, _intro: string, list: readonly { text: string }[]) => list.map(({ text }, i) => ({
+      id: `${listId}-${i + 1}`, userId: 'alice', senderId: 'alice', kind: 'user', status: 'pending', derivedFrom: listId, text, createdAt: '2026-10-10T08:00:00.000Z',
+    }) as SerializableChatMessage)),
     parse: vi.fn(async (_text: string, _uid: string, _referenceDate?: string) => { log.push('parse'); return outcome; }),
     reply: vi.fn(async () => { log.push('reply'); }),
     expenseCategories: () => categories,
@@ -118,6 +121,9 @@ describe('finishing a starter card', () => {
     expect(h.deps.updateMessage).toHaveBeenCalledWith('alice', 'bot-1', {
       card: { kind: 'starter', data: { ...card, resolved: { count: 3 } } },
     });
+    // Closing the app during the parse leaves a message to retry, not a lost one
+    expect(h.log.indexOf('update:u-msg:status')).toBeLessThan(resolvedAt);
+    expect(h.deps.updateMessage).toHaveBeenCalledWith('alice', 'u-msg', { status: 'pending' });
     // The ORIGINAL message is finished, with its text from the card
     expect(h.deps.reply.mock.calls[0]).toEqual(['alice', expect.objectContaining({ id: 'u-msg', text: 'вчера кофе 20' }), parsed]);
     expect(h.deps.setTyping.mock.calls).toEqual([[true], [false]]);
@@ -137,7 +143,7 @@ describe('finishing a starter card', () => {
     expect(h.deps.fetchCategories).toHaveBeenCalledTimes(1);
     expect(h.deps.activateStarterCategories).toHaveBeenCalledTimes(1);
     expect(h.deps.parse).toHaveBeenCalledTimes(1);
-    expect(h.deps.updateMessage).toHaveBeenCalledTimes(1);
+    expect(h.deps.updateMessage).toHaveBeenCalledTimes(2);
   });
 
   it('ignores a tap while another chat operation (a send) holds the lock', async () => {
@@ -219,6 +225,16 @@ describe('server says the account has no categories', () => {
   });
 });
 
+it('an older message refused in words stays open for a retry', async () => {
+  const h = harness({ categories: [cat('coffee')], outcome: { kind: 'clarification', message: 'Later' } });
+  const sent = (id: string) => ({ id, userId: 'alice', senderId: 'alice', kind: 'user', text: id, status: 'pending', createdAt: '2026-10-10T08:00:00.000Z' }) as SerializableChatMessage;
+  h.deps.messages = () => [sent('old'), sent('new')];
+  await h.flow.continueMessage('alice', sent('old'));
+  expect(h.deps.updateMessage).toHaveBeenLastCalledWith('alice', 'old', { status: 'failed' });
+  await h.flow.continueMessage('alice', sent('new'));
+  expect(h.deps.updateMessage).toHaveBeenLastCalledWith('alice', 'new', { status: 'clarifying' });
+});
+
 describe('account switch mid-flow', () => {
   it('stops after the re-read: no activation and no chat writes for the new account', async () => {
     const h = harness();
@@ -250,7 +266,7 @@ describe('account switch mid-flow', () => {
     const h = harness();
     h.deps.parse.mockImplementationOnce(async () => { h.session.uid = 'bob'; return { kind: 'needs_categories' }; });
     await h.flow.continueWithExisting('bot-1', card);
-    expect(h.deps.updateMessage).toHaveBeenCalledTimes(1); // alice's «resolved», before the switch
+    expect(h.deps.updateMessage).toHaveBeenCalledTimes(2); // alice's, before the switch
     expect(h.deps.reply).not.toHaveBeenCalled();
     expect(h.deps.addMessage).not.toHaveBeenCalled();
   });
@@ -274,25 +290,19 @@ describe('a list message («хлеб 12, кофе 18»)', () => {
     const h = harness({ categories: [cat('bakery')], outcome: { kind: 'multi', items: [bread, coffee] } });
     await h.flow.sendExpense('alice', 'хлеб 12, кофе 18 долларов в Ароме');
 
-    // The list itself is processed; each purchase is its own pending message with the list's id
-    expect(h.deps.updateMessage).toHaveBeenCalledWith('alice', 'm0', { status: 'saved' });
-    const items = h.deps.addMessage.mock.calls.map(([input]) => input).filter((input) => input.derivedFrom);
-    expect(items).toEqual([
-      expect.objectContaining({ kind: 'user', status: 'pending', derivedFrom: 'm0', text: 'хлеб · 12 ₪' }),
-      expect.objectContaining({ kind: 'user', status: 'pending', derivedFrom: 'm0', text: 'Aroma · 18 $' }),
-    ]);
+    // Written in one step, so an app closed halfway loses no purchase
+    expect(h.deps.addListItems.mock.calls).toEqual([['alice', 'm0', 'Expenses: 2', [{ text: 'хлеб · 12 ₪', parsed: bread }, { text: 'Aroma · 18 $', parsed: coffee }]]]);
     const replies = h.deps.reply.mock.calls as unknown as [string, SerializableChatMessage, ParseResult][];
     expect(replies.map(([, msg, p]) => [msg.id, p])).toEqual([
-      ['m2', bread], ['m3', coffee],
+      ['m0-1', bread], ['m0-2', coffee],
     ]);
     expect(h.deps.parse).toHaveBeenCalledTimes(1); // one AI call for the whole list
   });
 
-  it('stops creating items once the account changes', async () => {
+  it('stops replying once the account changes', async () => {
     const h = harness({ categories: [cat('bakery')], outcome: { kind: 'multi', items: [bread, coffee] } });
     h.deps.reply.mockImplementationOnce(async () => { h.session.uid = 'bob'; });
     await h.flow.sendExpense('alice', 'хлеб 12, кофе 18');
-    expect(h.deps.addMessage.mock.calls.filter(([input]) => input.derivedFrom)).toHaveLength(1);
     expect(h.deps.reply).toHaveBeenCalledTimes(1);
   });
 

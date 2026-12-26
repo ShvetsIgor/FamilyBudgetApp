@@ -6,7 +6,7 @@ import { fetchRecurringIncome, nextIncomeDueDate } from './recurringIncomeServic
 import { toLocalDateKey, toLocalMonthKey } from '@/shared/utils/dateKey';
 
 /** Each occurrence and the schedule advance commit together, even across devices. */
-export async function loadCurrentMonthIncomes(userId: string, onRecurringError: (error: unknown) => void = console.error) {
+export async function loadCurrentMonthIncomes(userId: string, onRecurringError: (error: unknown) => void = console.error, fromServer = false) {
   const today = toLocalDateKey(new Date());
   const recurring = await fetchRecurringIncome(userId).catch(error => { onRecurringError(error); return []; });
   for (const item of recurring) {
@@ -39,5 +39,5 @@ export async function loadCurrentMonthIncomes(userId: string, onRecurringError: 
       }
     } catch (error) { onRecurringError(error); }
   }
-  return fetchMonthIncome(userId, toLocalMonthKey(new Date()));
+  return fetchMonthIncome(userId, toLocalMonthKey(new Date()), fromServer);
 }

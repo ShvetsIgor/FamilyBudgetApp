@@ -8,6 +8,10 @@ import { TopBar } from './TopBar';
 import { MobileBottomNav } from './MobileBottomNav';
 import { SectionTabs } from './SectionTabs';
 import { UpdateBanner } from './UpdateBanner';
+import { AddFab, hasAddFab } from './AddFab';
+import { cn } from '@/shared/utils/cn';
+import { useMonthRefresh } from '@/shared/hooks/useMonthRefresh';
+import { useChatMessages } from '@/features/chat/hooks/useChatMessages';
 import { AddDrawer } from '@/features/quickadd/components/AddDrawer';
 import { ChatHeader } from '@/features/chat/components/ChatHeader';
 import { NotificationsPanel } from '@/features/notifications/components/NotificationsPanel';
@@ -17,6 +21,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isChat = pathname === '/home';
   const [bellOpen, setBellOpen] = useState(false);
+  // Here, not on Home: the tab bar shows that a question waits on any screen,
+  // and one subscription replaces re-reading the messages on every visit
+  useChatMessages();
+  useMonthRefresh();
 
   // One tree, not two hidden by CSS. `display: none` stops painting, not React:
   // the hidden copy of every page still mounted and ran its effects, so each
@@ -35,7 +43,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <SectionTabs />
           <main className={isChat
             ? 'flex-1 flex flex-col overflow-hidden'
-            : 'flex-1 overflow-y-auto md:px-6 md:*:mx-auto md:*:w-full md:*:max-w-[760px]'}>
+            : cn('flex-1 overflow-y-auto md:px-6 md:*:mx-auto md:*:w-full md:*:max-w-[760px]', hasAddFab(pathname) && 'pb-20')}>
             {/* No transition on tab switches — on iOS a tab bar swaps screens
                 instantly; motion belongs to modal presentation (see the
                 .fb-sheet-enter overlays), not to lateral navigation. An animated
@@ -43,6 +51,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 the full-screen entry sheets under the header. */}
             {children}
           </main>
+          <AddFab />
           <MobileBottomNav />
         </div>
         {bell}

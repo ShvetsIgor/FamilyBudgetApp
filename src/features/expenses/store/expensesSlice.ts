@@ -1,11 +1,14 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import type { SerializableExpense } from '@/shared/types';
+import { syncMonth, type MonthSync } from '@/shared/utils/syncMonth';
 
 interface ExpensesState {
   list: SerializableExpense[];
   status: 'idle' | 'loading' | 'ready' | 'error';
   hasMore: boolean;
   error: string | null;
+  /** Months read in full this session: their totals can be shown at once */
+  loadedMonths: string[];
 }
 
 const initialState: ExpensesState = {
@@ -13,6 +16,7 @@ const initialState: ExpensesState = {
   status: 'idle',
   hasMore: true,
   error: null,
+  loadedMonths: [],
 };
 
 const expensesSlice = createSlice({
@@ -39,6 +43,14 @@ const expensesSlice = createSlice({
       state.list = [...action.payload, ...state.list.filter((e) => !action.payload.find((f) => f.id === e.id))];
       state.status = 'ready';
     },
+    syncMonthExpenses(state, action: PayloadAction<MonthSync<SerializableExpense>>) {
+      state.list = syncMonth(state.list, action.payload);
+      state.status = 'ready';
+      if (!state.loadedMonths.includes(action.payload.month)) state.loadedMonths.push(action.payload.month);
+    },
+    setMonthLoaded(state, action: PayloadAction<string>) {
+      if (!state.loadedMonths.includes(action.payload)) state.loadedMonths.push(action.payload);
+    },
     setStatus(state, action: PayloadAction<ExpensesState['status']>) {
       state.status = action.payload;
     },
@@ -55,6 +67,6 @@ const expensesSlice = createSlice({
   },
 });
 
-export const { setExpenses, prependExpense, updateExpense, removeExpense, mergeExpenses, setStatus, setHasMore, remapExpenseCategories } =
+export const { setExpenses, prependExpense, updateExpense, removeExpense, mergeExpenses, syncMonthExpenses, setMonthLoaded, setStatus, setHasMore, remapExpenseCategories } =
   expensesSlice.actions;
 export default expensesSlice.reducer;

@@ -1,7 +1,7 @@
 import {
   collection,
   doc,
-  addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   getDocsFromServer,
@@ -43,6 +43,22 @@ function toSerializable(id: string, data: Record<string, unknown>): Serializable
     createdAt: toISO(data.createdAt),
     updatedAt: data.updatedAt ? toISO(data.updatedAt) : undefined,
   };
+}
+
+/** How long a chat write may hold up the screen. */
+const ACK_TIMEOUT_MS = 4_000;
+
+/**
+ * Firestore applies a write locally at once and sends it when it can, but its
+ * promise settles only on the server's answer. Waiting for that without a
+ * connection locked the input line and every question until the next one.
+ */
+async function acknowledged(write: Promise<void>): Promise<void> {
+  write.catch(() => {}); // it may still fail after nobody is waiting
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, ACK_TIMEOUT_MS); });
+  try { await Promise.race([write, limit]); } finally { clearTimeout(timer); }
 }
 
 export interface AddMessageInput {
@@ -102,7 +118,8 @@ export async function addMessage(input: AddMessageInput): Promise<SerializableCh
       createdAt: serverTimestamp(),
     }).filter(([, v]) => v !== undefined)
   );
-  const ref = await addDoc(col(userId), data);
+  const ref = doc(col(userId));
+  await acknowledged(setDoc(ref, data));
   return toSerializable(ref.id, {
     ...data,
     createdAt: Timestamp.fromDate(new Date()),
@@ -117,12 +134,37 @@ export async function updateMessage(
   const clean = Object.fromEntries(
     Object.entries({ ...updates, updatedAt: serverTimestamp() }).filter(([, v]) => v !== undefined)
   );
-  await updateDoc(doc(col(userId), messageId), stripUndef(clean) as typeof clean);
+  await acknowledged(updateDoc(doc(col(userId), messageId), stripUndef(clean) as typeof clean));
 }
 
 /** Delete a single chat message. Does not cascade — entity-side delete handlers own the cascade. */
 export async function deleteMessage(userId: string, messageId: string): Promise<void> {
-  await deleteDoc(doc(col(userId), messageId));
+  await acknowledged(deleteDoc(doc(col(userId), messageId)));
+}
+
+/**
+ * Splits a list message into one message per purchase. All at once: an app
+ * closed halfway must not leave a list marked done with purchases missing.
+ * One batch is one timestamp, so the order comes from the ids.
+ */
+export async function addListItems(
+  userId: string, listId: string, intro: string, list: readonly { text: string; parsed: ParseResult }[],
+): Promise<SerializableChatMessage[]> {
+  const batch = writeBatch(getDb());
+  const createdAt = serverTimestamp();
+  batch.update(doc(col(userId), listId), { status: 'saved', updatedAt: createdAt });
+  batch.set(doc(col(userId), `${listId}-0`), {
+    userId, senderId: 'bot', kind: 'bot', status: 'saved', text: intro, createdAt,
+  });
+  const items = list.map(({ text, parsed }, index) => {
+    // With its draft: «yesterday» was said once, for the whole list
+    const data = { userId, senderId: userId, kind: 'user', status: 'pending', derivedFrom: listId, text, parsed: stripUndef(parsed), createdAt };
+    const id = `${listId}-${index + 1}`;
+    batch.set(doc(col(userId), id), data);
+    return toSerializable(id, { ...data, createdAt: Timestamp.fromDate(new Date()) });
+  });
+  await acknowledged(batch.commit());
+  return items;
 }
 
 /**

@@ -327,11 +327,26 @@ service cloud.firestore {
                .difference(resource.data.memberIds.toSet()).size() == 0;
       }
 
+      // The family's limit: set, changed or removed by its owner and nobody else.
+      function isLimitByOwner() {
+        return resource.data.ownerId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['budget'])
+          && (!('budget' in request.resource.data) || isLimit(request.resource.data.budget));
+      }
+      function isLimit(budget) {
+        return budget is map
+          && budget.keys().hasOnly(['mode', 'currency', 'amount', 'members'])
+          && budget.mode in ['shared', 'perMember']
+          && budget.currency in ['ILS', 'USD', 'CAD', 'RUB']
+          && budget.amount is number && budget.amount >= 0
+          && budget.members is map && budget.members.size() <= 50;
+      }
+
       allow read: if signedIn() && isMember();
       allow create: if signedIn()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.memberIds == [request.auth.uid];
-      allow update: if signedIn() && (isSelfJoin() || (isMember() && isSelfLeave()));
+      allow update: if signedIn() && (isSelfJoin() || (isMember() && (isSelfLeave() || isLimitByOwner())));
       allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
     }
 

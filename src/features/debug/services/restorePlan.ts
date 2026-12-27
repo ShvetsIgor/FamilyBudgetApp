@@ -61,7 +61,7 @@ const V2_TIMESTAMP_FIELDS: Record<string, readonly string[]> = {
   profile: ['createdAt'],
 };
 
-const UNFINISHED = new Set(['waiting', 'pending', 'saving', 'failed']);
+const UNFINISHED = new Set(['waiting', 'pending', 'saving', 'failed', 'clarifying']);
 const ACTION_CARDS = new Set(['clarify', 'starter']);
 
 type Json = Record<string, unknown>;

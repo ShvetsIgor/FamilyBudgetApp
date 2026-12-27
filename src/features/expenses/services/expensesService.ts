@@ -121,12 +121,12 @@ export async function fetchExpensePage(userId: string, source: ReadSource, after
  * 'regular'. The equality filter is mandatory — security rules prove
  * family list queries against it, a query without it is denied.
  */
-export async function fetchSharedMonthExpenses(userId: string, month: string): Promise<SerializableExpense[]> {
+export async function fetchSharedMonthExpenses(userId: string, month: string, source: ReadSource = 'any'): Promise<SerializableExpense[]> {
   const [year, m] = month.split('-').map(Number);
   const from = Timestamp.fromDate(new Date(year, m - 1, 1));
   const to = Timestamp.fromDate(new Date(year, m, 1));
 
-  const snap = await getDocs(
+  const snap = await READ[source](
     query(
       expCol(userId),
       where('privacy', '==', 'regular'),

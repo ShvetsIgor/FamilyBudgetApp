@@ -60,7 +60,7 @@ async function leaveFamily(db: Firestore, uid: string, familyId: string): Promis
   const familyRef = db.doc(`families/${familyId}`);
   const family = await familyRef.get();
   if (!family.exists) return;
-  const { ownerId, memberIds = [] } = family.data() as { ownerId: string; memberIds?: string[] };
+  const { ownerId, memberIds = [], budget } = family.data() as { ownerId: string; memberIds?: string[]; budget?: { members?: Record<string, number> } };
   const others = memberIds.filter((id) => id !== uid);
   if (ownerId === uid && others.length > 0) throw new AccountDeletionBlockedError('family_owner');
 
@@ -70,7 +70,10 @@ async function leaveFamily(db: Firestore, uid: string, familyId: string): Promis
     const invites = await db.collection('invites').where('familyId', '==', familyId).get();
     await Promise.all(invites.docs.map((invite) => invite.ref.delete()));
   } else {
-    await familyRef.update({ memberIds: FieldValue.arrayRemove(uid) });
+    await familyRef.update({
+      memberIds: FieldValue.arrayRemove(uid),
+      ...(budget?.members?.[uid] !== undefined ? { [`budget.members.${uid}`]: FieldValue.delete() } : {}),
+    });
   }
 }
 

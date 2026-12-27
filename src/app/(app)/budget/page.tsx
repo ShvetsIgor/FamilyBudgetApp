@@ -21,6 +21,7 @@ import { useT } from '@/shared/hooks/useT';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { doc, updateDoc, type UpdateData } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
+import { FamilyLimitSection } from '@/features/family/components/FamilyLimitSection';
 import Link from 'next/link';
 
 export default function BudgetPage() {
@@ -343,6 +344,8 @@ export default function BudgetPage() {
               </button>
             </div>
           )}
+
+          <FamilyLimitSection />
 
           {/* Category envelopes */}
           <div className="border-b border-border/30 pb-4">

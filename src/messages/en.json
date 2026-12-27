@@ -358,10 +358,37 @@
       "deleting": "Deleting…",
       "submit": "Delete forever"
     },
+    "restore": {
+      "choose": "Restore from a copy",
+      "reading": "Comparing with the copy…",
+      "from": "Copy made on {date}",
+      "other": "This copy is from another account: {name}. Its entries will be added to yours.",
+      "nothing": "You already have everything this copy holds.",
+      "willReturn": "These are missing now and will come back:",
+      "settings": "Settings and limits",
+      "kinds": {
+        "expenses": "Expenses: {n}",
+        "incomes": "Income: {n}",
+        "goals": "Savings goals: {n}",
+        "payments": "Recurring payments and income: {n}",
+        "categories": "Categories and folders: {n}",
+        "messages": "Messages: {n}"
+      },
+      "rule": "Entries you still have will not change. Everything you deleted after this copy will come back too.",
+      "damaged": "Entries that could not be read: {n}. They will be skipped.",
+      "submit": "Restore",
+      "running": "Restoring… {n}%",
+      "stay": "Keep the app open.",
+      "done": "Done: the data from the copy is back.",
+      "notCopy": "This is not a copy made by the app. Choose a family-budget-backup….json file.",
+      "offline": "No connection to the server.",
+      "failed": "The data could not be restored.",
+      "repeat": "Part of it may be back already. Choose the same file again: nothing will be doubled."
+    },
     "data": {
       "title": "Data",
       "deleteAll": "Delete all entries",
-      "what": "Expenses, income, savings, recurring payments, chat and learned suggestions will be deleted. Categories, folders and settings remain. This cannot be undone.",
+      "what": "Expenses, income, savings, recurring payments, chat and learned suggestions will be deleted. Categories, folders and settings remain. Only a copy you saved can bring it back.",
       "exportHint": "First save a copy: “{button}” in the export section.",
       "deleted": "All entries deleted.",
       "failed": "Couldn’t delete everything. Try again — repeating is safe.",
@@ -708,7 +735,8 @@
     "colGoal": "Goal",
     "colSaved": "Saved",
     "colLeft": "Left",
-    "allJson": "Download all data (JSON)"
+    "allJson": "Download all data (JSON)",
+    "allJsonFailed": "The copy could not be made. Check the connection and try again."
   },
   "common": {
     "earlier": "Earlier",
@@ -980,6 +1008,23 @@
     "saving": "Saving…",
     "chooseTheme": "Appearance",
     "themeHint": "You can change the theme and dark mode later in settings"
+  },
+  "familyLimit": {
+    "title": "Family limit for the month",
+    "shared": "One for the family",
+    "perMember": "One for each member",
+    "of": "{spent} of {limit}",
+    "none": "No limit",
+    "what": "Counts the expenses your family can see. Hidden ones are left out.",
+    "setBy": "{name} sets the limit.",
+    "empty": "Set one limit for the whole family, or a separate one for each member.",
+    "emptyMember": "No limit yet. {name} can set it.",
+    "set": "Set a family limit",
+    "perMonth": "Monthly limit",
+    "perMemberHint": "Leave a field empty for no limit.",
+    "save": "Save",
+    "remove": "Remove the limit",
+    "otherCurrencies": "In another currency, not counted in the limit:"
   },
   "budget": {
     "autoFormula": "({income} income − {spent} spent) ÷ {days} d",

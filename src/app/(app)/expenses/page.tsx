@@ -37,6 +37,10 @@ import { useLastEntryMonth } from '@/shared/hooks/useLastEntryMonth';
 import { getEffectiveBudget } from '@/features/budget/utils/effectiveBudget';
 import { buildMemberColorMap } from '@/features/family/utils/memberColors';
 import { fetchFamilyMonthExpenses, setExpenseReaction, type FamilyExpense, type FamilyMonthData } from '@/features/family/services/familyBudgetService';
+import Link from 'next/link';
+import { FamilyLimitView } from '@/features/family/components/FamilyLimitView';
+import { useFreshFamily } from '@/features/family/hooks/useFreshFamily';
+import { useReturnCount } from '@/shared/hooks/useReturnCount';
 import { FamilyLoadNotice } from '@/features/family/components/FamilyLoadNotice';
 import { groupByCurrency, formatCurrencyTotals, splitOwnCurrency } from '@/shared/utils/currencyTotals';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
@@ -60,6 +64,11 @@ function dateLabel(dateStr: string, t: (key: string) => string, locale: Locale, 
   if (isToday(d)) return t('common.today');
   if (isYesterday(d)) return t('common.yesterday');
   return anyYear ? formatDayMonth(d, locale) : format(d, 'EEEE, d MMMM', { locale });
+}
+
+function withReaction(reactions: Record<string, string> | undefined, uid: string, emoji: string | null) {
+  const { [uid]: _mine, ...others } = reactions ?? {};
+  return emoji ? { ...others, [uid]: emoji } : others;
 }
 
 export default function ExpensesPage() {
@@ -91,6 +100,12 @@ export default function ExpensesPage() {
   const memberColorMap = buildMemberColorMap(members);
   const familyAvailable = !!family && members.length > 1;
   const isFamilyView = viewMode === 'family' && familyAvailable;
+  useFreshFamily();
+  const returns = useReturnCount(isFamilyView);
+  /** The month already on screen: reading it again must not blank the list */
+  const familyMonth = useRef<string | null>(null);
+  /** Reactions tapped while the list is being read again: that answer does not know them */
+  const tapped = useRef(new Map<string, string | null>());
 
   // Undo-delete state. The delete is committed to Firestore *immediately* so
   // closing the tab can't strand a half-deleted item; the toast just offers a
@@ -164,37 +179,51 @@ export default function ExpensesPage() {
       });
   }, [user, categories, reduxExpenses, dispatch]);
 
+  // An own entry added or changed while the family is on screen (the desktop drawer)
+  // belongs in its total. The current month only: a past one is still loading when opened.
+  const ownKey = isFamilyView && selectedMonth === toLocalMonthKey(new Date())
+    ? expenses.filter((e) => !e.pending && e.privacy === 'regular')
+      .map((e) => [e.id, e.amount, e.currency, e.categoryId, e.date, e.store, e.comment].join(':')).sort().join() : '';
+
   // Family view: aggregate every member's shared expenses for the month
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the fetch starts here; this app has no server loader, everything comes from Firestore on the client
-    if (!isFamilyView || !user) { setFamilyData(null); return; }
+    if (!isFamilyView || !user) { setFamilyData(null); familyMonth.current = null; return; }
     let cancelled = false; // a slower reply for the month before must not land here
-    setFamilyLoading(true);
+    setFamilyLoading(familyMonth.current !== selectedMonth);
+    tapped.current.clear();
     setFamilyFailed(false);
     fetchFamilyMonthExpenses(members, selectedMonth, user.id, categories)
-      .then((data) => { if (!cancelled) setFamilyData(data); })
+      .then((data) => {
+        if (cancelled) return;
+        setFamilyData({ ...data, expenses: data.expenses.map((e) => {
+          const emoji = tapped.current.get(`${e.memberId}|${e.id}`);
+          return emoji === undefined ? e : { ...e, reactions: withReaction(e.reactions, user.id, emoji) };
+        }) });
+        familyMonth.current = selectedMonth;
+      })
       .catch(() => {
         if (cancelled) return;
         setFamilyData({ expenses: [], categoryMeta: {}, failedMemberIds: [] });
         setFamilyFailed(true);
+        familyMonth.current = null;
       })
       .finally(() => { if (!cancelled) setFamilyLoading(false); });
     return () => { cancelled = true; };
-  }, [isFamilyView, user, members, selectedMonth, categories, familyReload]);
+  }, [isFamilyView, user, members, selectedMonth, categories, familyReload, returns, ownKey]);
 
   const REACTION_EMOJIS = ['👍', '❤️', '😮', '🤔'];
 
   async function handleReact(exp: FamilyExpense, emoji: string) {
     if (!user) return;
     const next = exp.reactions?.[user.id] === emoji ? null : emoji;
+    tapped.current.set(`${exp.memberId}|${exp.id}`, next);
     // Optimistic local update; rules only allow touching the reactions field
     setFamilyData((prev) => prev ? {
       ...prev,
       expenses: prev.expenses.map((x) => {
         if (x.id !== exp.id || x.memberId !== exp.memberId) return x;
-        const reactions = { ...(x.reactions ?? {}) };
-        if (next) reactions[user.id] = next; else delete reactions[user.id];
-        return { ...x, reactions };
+        return { ...x, reactions: withReaction(x.reactions, user.id, next) };
       }),
     } : prev);
     setReactTarget(null);
@@ -334,6 +363,19 @@ export default function ExpensesPage() {
               <p style={{ marginTop: 4, fontSize: 10, color: 'hsl(var(--muted-foreground))' }}>
                 {budgetPct}% · {t('expenses.budgetLeft')} {formatAmount(Math.max(0, monthBudget - monthTotal), currency)}
               </p>
+            </div>
+          )}
+          {/* The limit is what applies now; past months may have had another one */}
+          {isFamilyView && familyData && !familyLoading && !familyFailed && selectedMonth === toLocalMonthKey(new Date()) && (family.budget || family.ownerId === user?.id) && (
+            <div className="mt-3 flex flex-col items-start gap-1">
+              {family.budget && (
+                <div className="w-full">
+                  <FamilyLimitView budget={family.budget} members={members} expenses={familyExpenses} failedMemberIds={familyData.failedMemberIds} />
+                </div>
+              )}
+              <Link href="/budget#family" className="inline-flex min-h-11 items-center text-sm font-bold text-primary">
+                {t(family.budget ? 'familyLimit.title' : 'familyLimit.set')} →
+              </Link>
             </div>
           )}
         </div>

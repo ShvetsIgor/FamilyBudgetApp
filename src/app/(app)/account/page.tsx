@@ -34,6 +34,7 @@ import { fetchRecurring } from '@/features/recurring/services/recurringService';
 import { fetchGoals } from '@/features/savings/services/savingsService';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { buildMemberColorMap, MEMBER_PALETTE } from '@/features/family/utils/memberColors';
+import { withLimit } from '@/shared/utils/connection';
 import { exportAllDataJson } from '@/features/debug/services/exportAllDataService';
 import { budgetExportSheets, expensesToCsv, incomeTocsv, downloadCsv, downloadXlsx } from '@/shared/utils/exportCsv';
 
@@ -82,6 +83,7 @@ export default function AccountPage() {
   const [exportFormat, setExportFormat] = useState<'xlsx' | 'csv'>('xlsx');
   const [exporting, setExporting] = useState(false);
   const [exportingAll, setExportingAll] = useState(false);
+  const [exportAllFailed, setExportAllFailed] = useState(false);
 
   const [showCreateFamily, setShowCreateFamily] = useState(false);
   const [familyName, setFamilyName] = useState('');
@@ -121,16 +123,18 @@ export default function AccountPage() {
   async function handleExportAll() {
     if (!user || exportingAll) return;
     setExportingAll(true);
+    setExportAllFailed(false);
     try {
-      const json = await exportAllDataJson(user.id);
+      const json = await withLimit(exportAllDataJson(user.id), 60_000);
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = `family-budget-backup-${format(new Date(), 'yyyy-MM-dd')}.json`;
       a.click();
-      URL.revokeObjectURL(url);
-    } finally { setExportingAll(false); }
+      // Safari still reads it after the click
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch { setExportAllFailed(true); } finally { setExportingAll(false); }
   }
 
   async function handleExport() {
@@ -525,6 +529,7 @@ export default function AccountPage() {
         className="w-full rounded-xl border border-border py-2.5 text-sm font-semibold text-muted-foreground disabled:opacity-50 hover:text-foreground transition-colors">
         {exportingAll ? t('export.exporting') : t('export.allJson')}
       </button>
+      {exportAllFailed && <p role="alert" className="text-sm font-semibold text-destructive">{t('export.allJsonFailed')}</p>}
     </div>
   );
 

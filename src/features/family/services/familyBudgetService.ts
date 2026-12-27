@@ -4,6 +4,7 @@ import { fetchSharedMonthExpenses, fetchSharedExpensesInRange } from '@/features
 import { fetchSharedMonthIncome, fetchSharedIncomeInRange } from '@/features/income/services/incomeService';
 import { fetchSharedGoals } from '@/features/savings/services/savingsService';
 import type { Category, Currency, SavingsGoal, SerializableExpense, SerializableIncome, UserProfile } from '@/shared/types';
+import { isConnectionError } from '@/shared/utils/connection';
 import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import { groupByCurrency, type CurrencyTotal } from '@/features/family/utils/familyCurrency';
 
@@ -62,6 +63,33 @@ async function resolveForeignCategories(
   }));
 }
 
+export interface FamilySpending { expenses: FamilyExpense[]; failedMemberIds: string[] }
+
+/**
+ * The month's shared expenses of every member, without looking up category
+ * names. Asks the server: offline a plain read answers with whatever this
+ * device has seen, even nothing, and that would pass for «nothing spent». Then
+ * the known entries are still returned, but their member counts as failed.
+ */
+export async function fetchFamilySpending(members: UserProfile[], month: string): Promise<FamilySpending> {
+  const failed = new Set<string>();
+  const perMember = await Promise.all(
+    members.map(async (m) => {
+      try {
+        const list = await fetchSharedMonthExpenses(m.id, month, 'server');
+        return list.map((e) => ({ ...e, memberId: m.id, memberName: m.name }));
+      } catch (error) {
+        // The view still renders the others, but must say the total is partial
+        failed.add(m.id);
+        if (!isConnectionError(error)) return [] as FamilyExpense[];
+        const seen = await fetchSharedMonthExpenses(m.id, month, 'cache').catch(() => []);
+        return seen.map((e) => ({ ...e, memberId: m.id, memberName: m.name }));
+      }
+    }),
+  );
+  return { expenses: perMember.flat(), failedMemberIds: inMemberOrder(members, failed) };
+}
+
 /**
  * Aggregates the month's shared (non-secret) expenses of every family
  * member. Own categories come from Redux; other members' category names
@@ -74,20 +102,8 @@ export async function fetchFamilyMonthExpenses(
   selfId: string,
   selfCategories: Category[],
 ): Promise<FamilyMonthData> {
-  const failed = new Set<string>();
-  const perMember = await Promise.all(
-    members.map(async (m) => {
-      try {
-        const list = await fetchSharedMonthExpenses(m.id, month);
-        return list.map((e) => ({ ...e, memberId: m.id, memberName: m.name }));
-      } catch {
-        // The view still renders the others, but must say the total is partial
-        failed.add(m.id);
-        return [] as FamilyExpense[];
-      }
-    }),
-  );
-  const expenses = perMember.flat().sort((a, b) => b.date.localeCompare(a.date));
+  const { expenses: unsorted, failedMemberIds } = await fetchFamilySpending(members, month);
+  const expenses = unsorted.sort((a, b) => b.date.localeCompare(a.date));
 
   const categoryMeta: Record<string, FamilyCategoryMeta> = {};
   for (const c of selfCategories) {
@@ -102,7 +118,7 @@ export async function fetchFamilyMonthExpenses(
   }
   await resolveForeignCategories(foreign.values(), 'expense', categoryMeta);
 
-  return { expenses, categoryMeta, failedMemberIds: inMemberOrder(members, failed) };
+  return { expenses, categoryMeta, failedMemberIds };
 }
 
 export interface FamilyIncome extends SerializableIncome {

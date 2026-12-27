@@ -36,4 +36,9 @@ export const LEO = { email: 'leo@e2e.test', name: 'Leo' };
 export const MIA = { email: 'mia@e2e.test', name: 'Mia' };
 /** Records without a connection: a known shop, a form entry and an ordinary message. */
 export const NINA = { email: 'nina@e2e.test', name: 'Nina' };
+/** One expense and one income: downloads a copy, deletes everything and brings it back. */
+export const OLGA = { email: 'olga@e2e.test', name: 'Olga' };
+/** A family of their own for the limit: Pavel owns it and spent 300, Rita 120 and a hidden 400. */
+export const PAVEL = { email: 'pavel@e2e.test', name: 'Pavel' };
+export const RITA = { email: 'rita@e2e.test', name: 'Rita' };
 export const LEO_DECEMBER = new Date(new Date().getFullYear(), 11, 30, 12);

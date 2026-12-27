@@ -11,7 +11,7 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/
 import { doc, setDoc, Timestamp } from 'firebase/firestore';
 import {
   E2E_PROJECT_ID, AUTH_EMULATOR, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT,
-  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY, KIM, LEO, MIA, NINA, LEO_DECEMBER,
+  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY, KIM, LEO, MIA, NINA, OLGA, PAVEL, RITA, LEO_DECEMBER,
 } from './constants';
 
 async function createAuthUser(email: string, password: string): Promise<string> {
@@ -69,6 +69,9 @@ export async function seedEmulators(): Promise<SeededUsers> {
   const leoUid = await createAuthUser(LEO.email, PASSWORD);
   const miaUid = await createAuthUser(MIA.email, PASSWORD);
   const ninaUid = await createAuthUser(NINA.email, PASSWORD);
+  const olgaUid = await createAuthUser(OLGA.email, PASSWORD);
+  const pavelUid = await createAuthUser(PAVEL.email, PASSWORD);
+  const ritaUid = await createAuthUser(RITA.email, PASSWORD);
 
   const testEnv: RulesTestEnvironment = await initializeTestEnvironment({
     projectId: E2E_PROJECT_ID,
@@ -285,6 +288,41 @@ export async function seedEmulators(): Promise<SeededUsers> {
     });
     await setDoc(doc(db, 'messages', graceUid, 'items', 'grace-msg'), {
       kind: 'user', text: 'lunch 71', status: 'saved', createdAt: Timestamp.now(),
+    });
+
+    // Pavel and Rita: shared expenses of both and one the family must not count
+    const limitFamily = 'limit-family';
+    await setDoc(doc(db, 'families', limitFamily), {
+      name: 'Limit Family', ownerId: pavelUid, memberIds: [pavelUid, ritaUid], createdAt: Timestamp.now(),
+    });
+    for (const [uid, person] of [[pavelUid, PAVEL], [ritaUid, RITA]] as const) {
+      await setDoc(doc(db, 'users', uid), profile(uid, person.name, person.email, { familyId: limitFamily, accountType: 'family' }));
+      await setDoc(doc(db, 'categories', uid, 'expense', 'cat-food'), {
+        userId: uid, name: 'Food', icon: 'box', color: '#8AA9D6', type: 'expense', order: 0, isPrivate: false,
+      });
+    }
+    for (const [uid, id, amount, privacy] of [[pavelUid, 'p1', 300, 'regular'], [ritaUid, 'r1', 120, 'regular'], [ritaUid, 'r2', 400, 'secret']] as const) {
+      await setDoc(doc(db, 'expenses', uid, 'items', id), {
+        userId: uid, amount, currency: 'ILS', categoryId: 'cat-food', date: Timestamp.now(), paymentMethod: 'card',
+        tags: [], privacy, splits: [], isRecurring: false, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+      });
+    }
+
+    // Olga: one entry of each kind, for the copy that brings them back
+    await setDoc(doc(db, 'users', olgaUid), profile(olgaUid, OLGA.name, OLGA.email));
+    for (const [type, id] of [['expense', 'cat-food'], ['income', 'cat-pay']] as const) {
+      await setDoc(doc(db, 'categories', olgaUid, type, id), {
+        userId: olgaUid, name: type === 'expense' ? 'Food' : 'Pay', icon: 'box', color: '#8AA9D6', type, order: 0, isPrivate: false,
+      });
+    }
+    await setDoc(doc(db, 'expenses', olgaUid, 'items', 'olga-exp'), {
+      userId: olgaUid, amount: 62, currency: 'ILS', categoryId: 'cat-food',
+      date: Timestamp.now(), paymentMethod: 'card', tags: [], privacy: 'regular', splits: [],
+      isRecurring: false, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+    });
+    await setDoc(doc(db, 'incomes', olgaUid, 'items', 'olga-inc'), {
+      userId: olgaUid, amount: 800, currency: 'ILS', categoryId: 'cat-pay', date: Timestamp.now(),
+      tags: [], privacy: 'regular', isRecurring: false, createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
     });
 
     // Heidi: an expense from three months ago whose card is still in the chat

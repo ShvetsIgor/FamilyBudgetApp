@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/store/store';
 import { useT } from '@/shared/hooks/useT';
+import { RestoreCard } from './RestoreCard';
 import { useClearChat } from '@/features/chat/hooks/useClearChat';
 import { resetUserDataExceptCategories } from '@/features/debug/services/resetUserDataService';
 import { setExpenses } from '@/features/expenses/store/expensesSlice';
@@ -30,6 +31,7 @@ export function DataCard() {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
+  const [wipes, setWipes] = useState(0);
   const [message, setMessage] = useState<{ text: string; failed?: boolean } | null>(null);
 
   const word = t('account.delete.confirmWord');
@@ -61,6 +63,7 @@ export function DataCard() {
       dispatch(setRecurring([]));
       dispatch(setMessages([]));
       dispatch(clearMemory());
+      setWipes((n) => n + 1);
       setOpen(false);
       setTyped('');
       setMessage({ text: t('account.data.deleted') });
@@ -74,6 +77,9 @@ export function DataCard() {
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+      {/* A new one after a wipe: what an open comparison says is no longer true */}
+      <RestoreCard key={`${userId}-${wipes}`} disabled={busy} />
+
       <button onClick={() => void handleClearChat()} disabled={busy}
         className="min-h-11 rounded-xl border border-border text-sm font-semibold text-foreground transition-colors hover:bg-muted/50 disabled:opacity-50">
         {t('chat.clearChat')}

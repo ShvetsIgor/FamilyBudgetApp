@@ -290,6 +290,21 @@ describe('family membership', () => {
     await assertFails(updateDoc(doc(db, 'families', F), { memberIds: arrayUnion('carol') }));
   });
 
+  it('only the owner sets the family limit, and nothing else with it', async () => {
+    const budget = { mode: 'perMember', currency: 'ILS', amount: 0, members: { bob: 500 } };
+    const family = (uid: string) => doc(ctx(uid, `${uid}@x.com`), 'families', F);
+    await assertFails(updateDoc(family('bob'), { budget }));
+    await assertFails(updateDoc(family('mallory'), { budget }));
+    await assertFails(updateDoc(family('alice'), { budget, memberIds: ['alice', 'bob', 'mallory'] }));
+    await assertFails(updateDoc(family('alice'), { budget, ownerId: 'bob' }));
+    for (const bad of [{ mode: 'other' }, { currency: 'EUR' }, { amount: -1 }, { amount: '5' }, { members: [] }, { extra: 1 }]) {
+      await assertFails(updateDoc(family('alice'), { budget: { ...budget, ...bad } }));
+    }
+    await assertSucceeds(updateDoc(family('alice'), { budget }));
+    await assertSucceeds(getDoc(family('bob')));
+    await assertSucceeds(updateDoc(family('alice'), { budget: deleteField() }));
+  });
+
   it('member self-leave batch succeeds', async () => {
     const db = ctx('bob', 'bob@x.com');
     const batch = writeBatch(db);

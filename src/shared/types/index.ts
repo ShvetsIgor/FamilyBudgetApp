@@ -59,6 +59,18 @@ export interface Family {
   ownerId: string;
   memberIds: string[];
   createdAt: string;
+  /** Monthly limit the family's owner set; absent = none */
+  budget?: FamilyBudget | null;
+}
+
+export type FamilyBudgetMode = 'shared' | 'perMember';
+export interface FamilyBudget {
+  mode: FamilyBudgetMode;
+  currency: Currency;
+  /** One limit for everybody; both kinds are kept, `mode` says which applies */
+  amount: number;
+  /** memberId → that member's limit */
+  members: Record<string, number>;
 }
 
 export interface FamilyInvite {

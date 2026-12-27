@@ -1,5 +1,6 @@
-import { collection, doc, getDoc, getDocs, Timestamp } from 'firebase/firestore';
+import { collection, doc, getDocFromServer, getDocsFromServer, Timestamp } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
+import { listItems, pendingExpense, pendingIncome } from '@/features/outbox/outboxStorage';
 import { suggestionMemoryStorageKey } from '@/features/expenses/store/suggestionMemorySlice';
 import { TIMESTAMP_TAG } from './restorePlan';
 
@@ -27,11 +28,16 @@ export function normalizeForExport(value: unknown): unknown {
   return value;
 }
 
+const toTimestamp = (iso: string) => Timestamp.fromDate(new Date(iso));
+
 /**
  * Full account backup as pretty-printed JSON: every user-owned collection,
  * the profile and budgets docs, chat history, learned parser keywords, the
  * derived monthlyStats (restorable from expenses/incomes — kept for
  * reference), and the device-local suggestion memory.
+ *
+ * Read from the server only: offline the device would silently leave out
+ * everything it has not seen, and that shows only when the copy is needed.
  *
  * Never includes Firebase config or auth tokens.
  */
@@ -59,18 +65,33 @@ export async function exportAllDataJson(userId: string): Promise<string> {
     derivedCollections: ['monthlyStats'],
   };
 
+  // Entries that never reached the server exist only here, and «delete all» takes them too.
+  // Listed before the first read: one sent meanwhile would otherwise be in neither place
+  const unsent = listItems(userId).filter((item) => !item.deleted);
+
   await Promise.all(subcols.map(async ([top, sub, key]) => {
-    const snap = await getDocs(collection(getDb(), top, userId, sub));
+    const snap = await getDocsFromServer(collection(getDb(), top, userId, sub));
     result[key] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }));
 
+  for (const [key, entries] of [
+    ['expenses', unsent.flatMap((item) => item.kind === 'expense' ? [pendingExpense(item)] : [])],
+    ['incomes', unsent.flatMap((item) => item.kind === 'income' ? [pendingIncome(item)] : [])],
+  ] as const) {
+    const saved = result[key] as Record<string, unknown>[];
+    const ids = new Set(saved.map((entry) => entry.id));
+    for (const { pending: _pending, date, createdAt, updatedAt, ...entry } of entries) {
+      if (!ids.has(entry.id)) saved.push({ ...entry, date: toTimestamp(date), createdAt: toTimestamp(createdAt), updatedAt: toTimestamp(updatedAt) });
+    }
+  }
+
   // Parser keywords live under the user doc, not a top-level collection.
-  const learnedSnap = await getDocs(collection(getDb(), 'users', userId, 'learnedKeywords'));
+  const learnedSnap = await getDocsFromServer(collection(getDb(), 'users', userId, 'learnedKeywords'));
   result.learnedKeywords = learnedSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
   const [profile, budgets] = await Promise.all([
-    getDoc(doc(getDb(), 'users', userId)),
-    getDoc(doc(getDb(), 'budgets', userId)),
+    getDocFromServer(doc(getDb(), 'users', userId)),
+    getDocFromServer(doc(getDb(), 'budgets', userId)),
   ]);
   result.profile = profile.exists() ? profile.data() : null;
   result.budgets = budgets.exists() ? budgets.data() : null;

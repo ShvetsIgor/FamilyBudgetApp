@@ -1,10 +1,11 @@
 import {
   collection, doc, updateDoc, setDoc,
   getDocs, getDoc, query, where, serverTimestamp, Timestamp, arrayUnion,
-  writeBatch,
+  writeBatch, deleteField,
 } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
-import type { Family, FamilyInvite, UserProfile } from '@/shared/types';
+import { readFamilyBudget } from '../utils/familyLimit';
+import type { Family, FamilyBudget, FamilyInvite, UserProfile } from '@/shared/types';
 
 /**
  * Invites live under the deterministic id `{familyId}_{toEmail}` so security
@@ -53,7 +54,12 @@ export async function fetchFamily(familyId: string): Promise<Family | null> {
   const snap = await getDoc(doc(getDb(), 'families', familyId));
   if (!snap.exists()) return null;
   const data = snap.data();
-  return { id: snap.id, ...data, createdAt: tsToISO(data.createdAt) } as Family;
+  return { id: snap.id, ...data, createdAt: tsToISO(data.createdAt), budget: readFamilyBudget(data.budget) } as Family;
+}
+
+/** Rules accept this from the family's owner only; null takes the limit away. */
+export async function saveFamilyBudget(familyId: string, budget: FamilyBudget | null): Promise<void> {
+  await updateDoc(doc(getDb(), 'families', familyId), { budget: budget ?? deleteField() });
 }
 
 export async function fetchFamilyMembers(memberIds: string[]): Promise<UserProfile[]> {

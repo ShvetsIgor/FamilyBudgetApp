@@ -110,6 +110,15 @@ describe('deleteAccount', () => {
       .toBeLessThan(store.log.indexOf('auth delete'));
   });
 
+  it('takes the member\'s own spending limit out of the family too', async () => {
+    const store = fakeStore({
+      'users/me': { familyId: 'f1' },
+      'families/f1': { ownerId: 'ann', memberIds: ['ann', 'me'], budget: { mode: 'perMember', members: { ann: 5, me: 7 } } },
+    });
+    await run(store);
+    expect(store.log).toContain(`update families/f1 ${JSON.stringify({ memberIds: '<arrayRemove me>', 'budget.members.me': '<delete>' })}`);
+  });
+
   it('a sole owner deletes the family and its invites, plus invites from and to them', async () => {
     const store = fakeStore({
       'users/me': { familyId: 'f1' },

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 
-const m = vi.hoisted(() => ({ failing: new Set<string>() }));
+const m = vi.hoisted(() => ({ failing: new Set<string>(), cached: new Set<string>() }));
 const maybeFail = async <T,>(uid: string, value: T): Promise<T> => {
   if (m.failing.has(uid)) throw Object.assign(new Error('unavailable'), { code: 'unavailable' });
   return value;
@@ -20,7 +20,7 @@ vi.mock('firebase/firestore', () => ({
   updateDoc: vi.fn(), deleteField: vi.fn(),
 }));
 vi.mock('@/features/expenses/services/expensesService', () => ({
-  fetchSharedMonthExpenses: (uid: string) => maybeFail(uid, [{ id: `${uid}-e`, categoryId: 'food', date: '2026-09-10T10:00:00.000Z', amount: 10, currency: 'ILS' }]),
+  fetchSharedMonthExpenses: (uid: string, _month: string, source?: string) => maybeFail(source === 'cache' && m.cached.has(uid) ? 'cached' : uid, [{ id: `${uid}-e`, categoryId: 'food', date: '2026-09-10T10:00:00.000Z', amount: 10, currency: 'ILS' }]),
   fetchSharedExpensesInRange: (uid: string) => maybeFail(uid, [{ id: `${uid}-e`, categoryId: 'food', date: '2026-09-10T10:00:00.000Z', amount: 10, currency: 'ILS' }]),
 }));
 vi.mock('@/features/income/services/incomeService', () => ({
@@ -34,7 +34,7 @@ vi.mock('@/features/savings/services/savingsService', () => ({
 import { store } from '@/store/store';
 import { setLanguage } from '@/features/ui/store/uiSlice';
 import {
-  fetchFamilyAnalytics, fetchFamilyGoals, fetchFamilyMonthExpenses, fetchFamilyMonthIncomes,
+  fetchFamilyAnalytics, fetchFamilyGoals, fetchFamilyMonthExpenses, fetchFamilyMonthIncomes, fetchFamilySpending,
 } from '@/features/family/services/familyBudgetService';
 import { FamilyLoadNotice } from '@/features/family/components/FamilyLoadNotice';
 import type { UserProfile } from '@/shared/types';
@@ -63,6 +63,15 @@ describe('family loaders report unreadable members', () => {
     const analytics = await fetchFamilyAnalytics(members, ['2026-09'], 'me', [], 'ILS');
     expect(analytics.failedMemberIds).toEqual(['alice', 'bob']);
     expect(analytics.totalSpent).toBe(10);
+  });
+
+  it('without a connection shows what the device knows, but never as the whole spending', async () => {
+    m.failing = new Set(['bob']);
+    m.cached = new Set(['bob']);
+    const { expenses, failedMemberIds } = await fetchFamilySpending(members, '2026-09');
+    expect(expenses.filter((e) => e.memberId === 'bob')).toHaveLength(1);
+    expect(failedMemberIds).toEqual(['bob']);
+    m.cached = new Set();
   });
 
   it('reports nothing when every member loaded', async () => {

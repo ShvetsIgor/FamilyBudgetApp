@@ -3,7 +3,16 @@ import { useT } from '@/shared/hooks/useT';
 import { useState, useEffect, useRef } from 'react';
 import { Search, X } from 'lucide-react';
 import { useChatTokens } from '@/features/chat/styles/useChatTokens';
-import { useAppSelector } from '@/store/store';
+import { useAppDispatch, useAppSelector } from '@/store/store';
+import { useRouter } from 'next/navigation';
+import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
+import { formatAmount } from '@/shared/utils/currency';
+import { formatDayMonth } from '@/shared/utils/yearlessDate';
+import { setEntrySearch } from '@/features/ui/store/uiSlice';
+import { useEntrySearch } from '@/features/search/useEntrySearch';
+
+/** The rest is one click away, in the list itself. */
+const SHOWN = 8;
 
 interface Props { onClose: () => void; }
 
@@ -13,8 +22,10 @@ export function CommandPalette({ onClose }: Props) {
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const language = useAppSelector((s) => s.ui.language);
-  const expenses = useAppSelector((s) => s.expenses.list ?? []);
-  const categories = useAppSelector((s) => s.categories.expense);
+  const categories = useAppSelector((s) => s.categories);
+  const dispatch = useAppDispatch();
+  const router = useRouter();
+  const locale = useDateFnsLocale();
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -37,18 +48,23 @@ export function CommandPalette({ onClose }: Props) {
     return () => document.removeEventListener('keydown', handler);
   }, [onClose]);
 
-  const q = query.toLowerCase().trim();
-  const results = q.length >= 2
-    ? expenses
-        .filter((e) => {
-          const cat = categories.find((c) => c.id === e.categoryId);
-          return (
-            (e.comment ?? '').toLowerCase().includes(q) ||
-            (cat?.name ?? '').toLowerCase().includes(q)
-          );
-        })
-        .slice(0, 8)
-    : [];
+  const found = useEntrySearch(query);
+  const total = found.expenses.length + found.incomes.length;
+  const results = [
+    ...found.expenses.slice(0, SHOWN).map((entry) => ({
+      entry, href: `/expenses/${entry.id}`, sign: '-', name: entry.comment || entry.store,
+      cat: categories.expense.find((c) => c.id === entry.categoryId),
+    })),
+    ...found.incomes.slice(0, SHOWN).map((entry) => ({
+      entry, href: `/income/${entry.id}`, sign: '+', name: entry.comment,
+      cat: categories.income.find((c) => c.id === entry.categoryId),
+    })),
+  ].sort((a, b) => b.entry.date.localeCompare(a.entry.date)).slice(0, SHOWN);
+
+  function open(href: string) {
+    onClose();
+    router.push(href);
+  }
 
   return (
     <>
@@ -64,6 +80,7 @@ export function CommandPalette({ onClose }: Props) {
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && results[0]) open(results[0].href); }}
             placeholder={t('chat.desktop.searchPlaceholder')}
             className="flex-1 text-[15px] font-bold bg-transparent outline-hidden"
             style={{ color: C.fg }}
@@ -75,26 +92,41 @@ export function CommandPalette({ onClose }: Props) {
 
         {/* Results */}
         <div style={{ maxHeight: 360, overflowY: 'auto' }}>
-          {q.length >= 2 && results.length === 0 && (
-            <p className="px-5 py-6 text-center text-sm font-semibold" style={{ color: C.sub }}>{t('categories.nothingFound')}</p>
+          {found.active && (found.loading || found.failed || total === 0) && (
+            <p role="status" className="px-5 py-3 text-center text-sm font-semibold" style={{ color: C.sub }}>
+              {found.loading ? t('search.loading') : found.failed ? t('search.partial') : t('categories.nothingFound')}
+            </p>
           )}
-          {results.map((e) => {
-            const cat = categories.find((c) => c.id === e.categoryId);
-            return (
-              <div
-                key={e.id}
-                className="flex items-center justify-between px-5 py-3 cursor-pointer hover:bg-black/3"
-                style={{ borderBottom: `1px solid ${C.hairline}80` }}
-              >
-                <div>
-                  <p className="text-sm font-bold" style={{ color: C.fg }}>{e.comment || cat?.name || t('quickadd.tabExpense')}</p>
-                  <p className="text-xs font-semibold" style={{ color: C.sub }}>{cat?.name} · {new Date(e.date).toLocaleDateString('ru')}</p>
-                </div>
-                <span className="text-sm font-bold" style={{ color: C.fg }}>₪{e.amount.toLocaleString()}</span>
-              </div>
-            );
-          })}
-          {q.length < 2 && (
+          {results.map(({ entry, href, sign, name, cat }) => (
+            <button
+              key={href}
+              type="button"
+              onClick={() => open(href)}
+              className="flex w-full items-center justify-between px-5 py-3 text-left hover:bg-black/3"
+              style={{ borderBottom: `1px solid ${C.hairline}80` }}
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-bold" style={{ color: C.fg }}>
+                  {name || (cat ? t.cat(cat.name) : t(sign === '-' ? 'quickadd.tabExpense' : 'income.title'))}
+                </span>
+                <span className="block text-xs font-semibold" style={{ color: C.sub }}>
+                  {[cat && t.cat(cat.name), formatDayMonth(new Date(entry.date), locale)].filter(Boolean).join(' · ')}
+                </span>
+              </span>
+              <span className="shrink-0 text-sm font-bold" style={{ color: C.fg }}>{sign}{formatAmount(entry.amount, entry.currency)}</span>
+            </button>
+          ))}
+          {total > results.length && (
+            <button
+              type="button"
+              onClick={() => { dispatch(setEntrySearch(query)); open(found.expenses.length ? '/expenses' : '/income'); }}
+              className="w-full px-5 py-3 text-sm font-bold"
+              style={{ color: C.primary }}
+            >
+              {t('search.all', { n: total })}
+            </button>
+          )}
+          {!found.active && (
             <div className="px-5 py-4">
               <p className="text-xs font-bold uppercase tracking-wide mb-3" style={{ color: C.sub }}>{t('chat.desktop.commands')}</p>
               {(language === 'ru' ? ['/баланс', '/неделя', '/конверты'] : ['/balance', '/week', '/help']).map((cmd) => (

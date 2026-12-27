@@ -1,4 +1,4 @@
-import { READ, type ReadSource } from '@/shared/services/readSource';
+import { ENTRY_PAGE_SIZE, READ, type EntryPage, type ReadSource } from '@/shared/services/readSource';
 import {
   collection,
   doc,
@@ -7,6 +7,7 @@ import {
   query,
   orderBy,
   limit,
+  startAfter,
   where,
   updateDoc,
   setDoc,
@@ -76,6 +77,17 @@ export async function fetchMonthIncome(userId: string, month: string, source: Re
     query(incCol(userId), where('date', '>=', from), where('date', '<', to), orderBy('date', 'desc'))
   );
   return snap.docs.map((d) => toSerializable(d.id, d.data()));
+}
+
+/** Entries of every month, newest first, a page at a time. */
+export async function fetchIncomePage(userId: string, source: ReadSource, after?: EntryPage<SerializableIncome>['next']): Promise<EntryPage<SerializableIncome>> {
+  const { docs } = await READ[source](
+    query(incCol(userId), orderBy('date', 'desc'), ...(after ? [startAfter(after)] : []), limit(ENTRY_PAGE_SIZE)),
+  );
+  return {
+    list: docs.map((d) => toSerializable(d.id, d.data())),
+    next: docs.length === ENTRY_PAGE_SIZE ? docs[docs.length - 1] : undefined,
+  };
 }
 
 export async function fetchIncomeById(userId: string, incomeId: string): Promise<SerializableIncome | null> {

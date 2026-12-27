@@ -9,6 +9,8 @@ interface ExpensesState {
   error: string | null;
   /** Months read in full this session: their totals can be shown at once */
   loadedMonths: string[];
+  /** Deleted here this session. The device's cache, and the server until it hears of it, still return them */
+  deletedIds: string[];
 }
 
 const initialState: ExpensesState = {
@@ -17,6 +19,7 @@ const initialState: ExpensesState = {
   hasMore: true,
   error: null,
   loadedMonths: [],
+  deletedIds: [],
 };
 
 const expensesSlice = createSlice({
@@ -29,6 +32,7 @@ const expensesSlice = createSlice({
     },
     prependExpense(state, action: PayloadAction<SerializableExpense>) {
       state.list = [action.payload, ...state.list.filter(item => item.id !== action.payload.id)];
+      state.deletedIds = state.deletedIds.filter((id) => id !== action.payload.id);
     },
     updateExpense(state, action: PayloadAction<SerializableExpense>) {
       const idx = state.list.findIndex((e) => e.id === action.payload.id);
@@ -36,6 +40,11 @@ const expensesSlice = createSlice({
     },
     removeExpense(state, action: PayloadAction<string>) {
       state.list = state.list.filter((e) => e.id !== action.payload);
+      state.deletedIds.push(action.payload);
+    },
+    /** Not on the server any more: taken off the list, but not deleted here */
+    forgetExpenses(state, action: PayloadAction<string[]>) {
+      state.list = state.list.filter((e) => !action.payload.includes(e.id));
     },
     mergeExpenses(state, action: PayloadAction<SerializableExpense[]>) {
       const existing = new Set(state.list.map((e) => e.id));
@@ -43,8 +52,13 @@ const expensesSlice = createSlice({
       state.list = [...action.payload, ...state.list.filter((e) => !action.payload.find((f) => f.id === e.id))];
       state.status = 'ready';
     },
+    /** Only entries still in the list: one deleted meanwhile must not return */
+    markExpensesSecret(state, action: PayloadAction<string[]>) {
+      const ids = new Set(action.payload);
+      state.list.forEach((e) => { if (ids.has(e.id)) e.privacy = 'secret'; });
+    },
     syncMonthExpenses(state, action: PayloadAction<MonthSync<SerializableExpense>>) {
-      state.list = syncMonth(state.list, action.payload);
+      state.list = syncMonth(state.list, action.payload, state.deletedIds);
       if (action.payload.partial) return;
       if (!action.payload.otherMonth) state.status = 'ready';
       if (!state.loadedMonths.includes(action.payload.month)) state.loadedMonths.push(action.payload.month);
@@ -68,6 +82,6 @@ const expensesSlice = createSlice({
   },
 });
 
-export const { setExpenses, prependExpense, updateExpense, removeExpense, mergeExpenses, syncMonthExpenses, setMonthLoaded, setStatus, setHasMore, remapExpenseCategories } =
+export const { setExpenses, prependExpense, updateExpense, removeExpense, forgetExpenses, mergeExpenses, markExpensesSecret, syncMonthExpenses, setMonthLoaded, setStatus, setHasMore, remapExpenseCategories } =
   expensesSlice.actions;
 export default expensesSlice.reducer;

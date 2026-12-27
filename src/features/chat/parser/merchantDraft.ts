@@ -14,9 +14,20 @@ export interface ChatExpenseDraft {
 
 const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
 
+/** Built once: the search looks up the shop of every entry there is. */
+let storeByAlias: Map<string, (typeof STORES)[number]> | undefined;
+
 export function exactMerchant(name: string) {
-  const key = normalize(name);
-  return STORES.find((store) => [store.name, ...store.aliases].some((alias) => normalize(alias) === key));
+  if (!storeByAlias) {
+    storeByAlias = new Map();
+    for (const store of STORES) {
+      for (const alias of [store.name, ...store.aliases]) {
+        const key = normalize(alias);
+        if (!storeByAlias.has(key)) storeByAlias.set(key, store);
+      }
+    }
+  }
+  return storeByAlias.get(normalize(name));
 }
 
 /** No fallback for free text: extra words, currencies, dates and signs go to AI. */

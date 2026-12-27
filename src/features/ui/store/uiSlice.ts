@@ -41,7 +41,7 @@ interface UIState {
   weekStart: WeekStart;
   isOffline: boolean;
   isSyncing: boolean;
-  expensesSearch: string;
+  entrySearch: string;
   budgetMode: BudgetMode;
   budgetDailyLimit: number;
   budgetMonthlyLimit: number;
@@ -67,7 +67,7 @@ const initialState: UIState = {
   weekStart: 'monday',
   isOffline: false,
   isSyncing: false,
-  expensesSearch: '',
+  entrySearch: '',
   // Budget fields stay at defaults until hydrateBudgetPreferences runs with
   // the logged-in uid — reading account-scoped keys needs the account first.
   budgetMode: 'auto',
@@ -126,8 +126,8 @@ const uiSlice = createSlice({
     setSyncing(state, action: PayloadAction<boolean>) {
       state.isSyncing = action.payload;
     },
-    setExpensesSearch(state, action: PayloadAction<string>) {
-      state.expensesSearch = action.payload;
+    setEntrySearch(state, action: PayloadAction<string>) {
+      state.entrySearch = action.payload;
     },
     setBudgetMode(state, action: PayloadAction<BudgetMode>) {
       state.budgetMode = action.payload;
@@ -199,6 +199,6 @@ const uiSlice = createSlice({
   },
 });
 
-export const { setTheme, setDarkMode, hydrateDisplayPreferences, setLanguage, setCurrency, setWeekStart, setOffline, setSyncing, setExpensesSearch, setBudgetMode, setBudgetDailyLimit, setBudgetMonthlyLimit, setBudgetSnapshot, hydrateBudgetPreferences, setDesktopRightPanelOpen } =
+export const { setTheme, setDarkMode, hydrateDisplayPreferences, setLanguage, setCurrency, setWeekStart, setOffline, setSyncing, setEntrySearch, setBudgetMode, setBudgetDailyLimit, setBudgetMonthlyLimit, setBudgetSnapshot, hydrateBudgetPreferences, setDesktopRightPanelOpen } =
   uiSlice.actions;
 export default uiSlice.reducer;

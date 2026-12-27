@@ -23,7 +23,7 @@ const makeExpense = (id: string, categoryId: string): SerializableExpense => ({
   updatedAt: '2026-05-01T10:00:00.000Z',
 });
 
-const initialState = { list: [], status: 'idle' as const, hasMore: true, error: null, loadedMonths: [] };
+const initialState = { list: [], status: 'idle' as const, hasMore: true, error: null, loadedMonths: [], deletedIds: [] };
 
 describe('expensesSlice', () => {
   it('setExpenses replaces list and sets status to ready', () => {

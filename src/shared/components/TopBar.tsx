@@ -1,9 +1,10 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { Sun, Moon, WifiOff, RefreshCw, Plus, Bell, Search } from 'lucide-react';
+import { Sun, Moon, WifiOff, RefreshCw, Plus, Bell } from 'lucide-react';
 import { useAppSelector, useAppDispatch } from '@/store/store';
-import { setDarkMode, setExpensesSearch } from '@/features/ui/store/uiSlice';
+import { SearchField } from '@/features/search/SearchField';
+import { setDarkMode, setEntrySearch } from '@/features/ui/store/uiSlice';
 import { openQuickAdd } from '@/features/quickadd/store/quickAddSlice';
 import { useT } from '@/shared/hooks/useT';
 
@@ -34,12 +35,12 @@ export function TopBar({ onBell }: TopBarProps) {
   const dispatch = useAppDispatch();
   const pathname = usePathname();
   const router = useRouter();
-  const { isDarkMode, isOffline, isSyncing, expensesSearch } = useAppSelector((s) => s.ui);
+  const { isDarkMode, isOffline, isSyncing } = useAppSelector((s) => s.ui);
   const user = useAppSelector((s) => s.auth.user);
   const t = useT();
 
   const isHome = pathname === '/home';
-  const isExpenses = pathname.startsWith('/expenses');
+  const isEntryList = pathname === '/expenses' || pathname === '/income';
   const firstName = user?.name?.split(' ')[0] || '';
 
   const title = isHome && firstName
@@ -51,21 +52,7 @@ export function TopBar({ onBell }: TopBarProps) {
       {/* Title */}
       <h1 className="text-lg font-bold text-foreground shrink-0 min-w-[160px]">{title}</h1>
 
-      {/* Search - only on expenses page */}
-      {isExpenses && (
-        <div className="flex-1 max-w-[360px]">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-            <input
-              type="search"
-              value={expensesSearch}
-              onChange={(e) => dispatch(setExpensesSearch(e.target.value))}
-              placeholder={t('expenses.search')}
-              className="w-full rounded-xl border border-border bg-muted/50 py-2 pl-9 pr-3 text-sm placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
-            />
-          </div>
-        </div>
-      )}
+      {isEntryList && <SearchField className="max-w-[360px] flex-1" />}
 
       <div className="ml-auto flex items-center gap-2">
         {isOffline && (
@@ -95,7 +82,7 @@ export function TopBar({ onBell }: TopBarProps) {
         </button>
 
         <button
-          onClick={() => { router.push('/expenses'); dispatch(openQuickAdd({ tab: 'expense' })); }}
+          onClick={() => { router.push('/expenses'); dispatch(setEntrySearch('')); dispatch(openQuickAdd({ tab: 'expense' })); }}
           className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 active:scale-[0.98] transition-all shadow-sm shadow-primary/30"
         >
           <Plus className="h-4 w-4" />

@@ -27,6 +27,14 @@ import { buildMemberColorMap } from '@/features/family/utils/memberColors';
 import { FamilyLoadNotice } from '@/features/family/components/FamilyLoadNotice';
 import { fetchFamilyMonthIncomes, type FamilyIncome, type FamilyIncomeData } from '@/features/family/services/familyBudgetService';
 import { groupByCurrency, formatCurrencyTotals } from '@/features/family/utils/familyCurrency';
+import { SearchField } from '@/features/search/SearchField';
+import { SearchSummary } from '@/features/search/SearchSummary';
+import { ShowMore } from '@/features/search/ShowMore';
+import { findEntries, indexFamily } from '@/features/search/entrySearch';
+import { useEntrySearch } from '@/features/search/useEntrySearch';
+import { useResultLimit } from '@/features/search/useResultLimit';
+import { formatDayMonth } from '@/shared/utils/yearlessDate';
+import { setEntrySearch } from '@/features/ui/store/uiSlice';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 
 function groupByDate(items: SerializableIncome[]): [string, SerializableIncome[]][] {
@@ -39,11 +47,11 @@ function groupByDate(items: SerializableIncome[]): [string, SerializableIncome[]
   return Array.from(map.entries());
 }
 
-function dayLabel(dateStr: string, t: ReturnType<typeof useT>, locale: Locale): string {
+function dayLabel(dateStr: string, t: ReturnType<typeof useT>, locale: Locale, anyYear = false): string {
   const d = parseISO(dateStr);
   if (isToday(d)) return t('common.today');
   if (isYesterday(d)) return t('common.yesterday');
-  return format(d, 'EEEE, d MMMM', { locale });
+  return anyYear ? formatDayMonth(d, locale) : format(d, 'EEEE, d MMMM', { locale });
 }
 
 export default function IncomePage() {
@@ -93,6 +101,10 @@ export default function IncomePage() {
 
   const isCurrentMonth = selectedMonth === currentMonth;
   const incomes = reduxIncomes.filter((item) => toLocalMonthKey(item.date) === selectedMonth);
+  const search = useAppSelector((s) => s.ui.entrySearch);
+  // Own entries of every month; the family is read a month at a time
+  const found = useEntrySearch(search, !isFamilyView);
+  const { shown, hidden, showMore } = useResultLimit('income', search, found.incomes);
   const appStore = useAppStore();
   const loadMonth = useCallback(async (uid: string, month: string, source: ReadSource) => {
     const knownIds = appStore.getState().income.list.map((item) => item.id);
@@ -144,14 +156,19 @@ export default function IncomePage() {
     dispatch(removeIncome(income.id));
   }
 
-  const familyIncomes = familyData?.incomes ?? [];
-  const familyTotals = groupByCurrency(familyIncomes);
+  const allFamilyIncomes = familyData?.incomes ?? [];
+  const familyIncomes = search.trim()
+    ? findEntries(indexFamily(allFamilyIncomes, familyData?.categoryMeta ?? {}, t), search)
+    : allFamilyIncomes;
+  const familyTotals = groupByCurrency(allFamilyIncomes);
   const personalTotals = groupByCurrency(incomes);
   const visibleTotals = isFamilyView ? familyTotals : personalTotals;
-  const groups = groupByDate(incomes).sort(([a], [b]) => b.localeCompare(a));
+  const groups = groupByDate(found.active ? shown : incomes).sort(([a], [b]) => b.localeCompare(a));
 
   const formPanel = (
     <IncomeForm
+      // Another row opened while the form is: it must not keep the first one's values
+      key={editingIncome?.id ?? 'new'}
       initialIncome={editingIncome ?? undefined}
       onSave={editingIncome ? handleEdit : handleAdd}
       onCancel={() => setEditingIncome(null)}
@@ -164,7 +181,13 @@ export default function IncomePage() {
       {/* ── List column ── */}
       <div className={cn('lg:col-span-2 flex flex-col', formOpen && 'hidden lg:flex')}>
 
-        {/* Header — architectural */}
+        {/* First on the page, so it stays in place when results replace the month */}
+        <SearchField className="mx-4 my-2 lg:hidden" />
+        {found.active ? (
+          <SearchSummary kind="income" found={found.incomes} other={found.expenses.length}
+            loading={found.loading} failed={found.failed} onRetry={found.retry} />
+        ) : (
+        /* Header — architectural */
         <div className="px-4 pt-6 pb-4 lg:px-0 lg:pt-0" style={{ borderBottom: '2px solid hsl(var(--foreground))', background: 'hsl(var(--card))' }}>
           <p style={{ fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'hsl(var(--muted-foreground))', marginBottom: 8 }}>
             {format(parseISO(selectedMonth + '-01'), 'LLLL yyyy', { locale: dfLocale })}
@@ -175,9 +198,10 @@ export default function IncomePage() {
               : formatAmount(0, currency)}
           </div>
         </div>
+        )}
 
         {/* Mine / Family toggle */}
-        {familyAvailable && (
+        {familyAvailable && !found.active && (
           <div className="px-4 pt-3 lg:px-0" style={{ background: 'hsl(var(--card))' }}>
             <div className="inline-flex rounded-full bg-muted p-0.5">
               {(['mine', 'family'] as const).map((m) => (
@@ -194,19 +218,25 @@ export default function IncomePage() {
           </div>
         )}
 
-        <MonthBar currentMonth={currentMonth} lastMonth={lastMonth} selected={selectedMonth} onSelect={setSelectedMonth} />
+        {!found.active && (
+          <MonthBar currentMonth={currentMonth} lastMonth={lastMonth} selected={selectedMonth}
+            onSelect={(m) => { setSelectedMonth(m); dispatch(setEntrySearch('')); }} />
+        )}
+        {isFamilyView && search.trim() && (
+          <p className="px-4 pt-2 text-sm text-muted-foreground lg:px-0">{t('search.familyMonth')}</p>
+        )}
 
-        {!isFamilyView && failed && <MonthLoadFailed partial={incomes.length > 0} onRetry={retry} />}
+        {!isFamilyView && !found.active && failed && <MonthLoadFailed partial={incomes.length > 0} onRetry={retry} />}
 
         {/* Loading */}
-        {(isFamilyView ? familyLoading : loading) && (
+        {(isFamilyView ? familyLoading : loading && !found.active) && (
           <div className="flex justify-center py-16">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" />
           </div>
         )}
 
         {/* Empty state */}
-        {!isFamilyView && !loading && !failed && incomes.length === 0 && (
+        {!isFamilyView && !found.active && !loading && !failed && incomes.length === 0 && (
           <div className="flex flex-col items-center py-16 px-8 text-center">
             <p className="text-4xl mb-3">💰</p>
             <p className="font-medium">{t('income.noIncome')}</p>
@@ -214,7 +244,7 @@ export default function IncomePage() {
         )}
 
         {/* Income groups */}
-        {!isFamilyView && !loading && incomes.length > 0 && (
+        {!isFamilyView && (found.active || !loading) && groups.length > 0 && (
           <div className="flex flex-col pb-4">
             {groups.map(([day, items]) => {
               const dayTotals = groupByCurrency(items);
@@ -222,7 +252,7 @@ export default function IncomePage() {
                 <div key={day} className="border-b border-border/30">
                   <div className="flex items-center justify-between px-4 py-2 lg:px-0" style={{ background: 'hsl(var(--muted)/0.4)' }}>
                     <span style={{ fontSize: 10, letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 800, color: 'hsl(var(--muted-foreground))' }}>
-                      {dayLabel(day, t, dfLocale)}
+                      {dayLabel(day, t, dfLocale, found.active)}
                     </span>
                     <span style={{ fontSize: 10, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: '#18A957' }}>
                       {formatCurrencyTotals(dayTotals, { sign: '+', fallback: currency })}
@@ -244,10 +274,11 @@ export default function IncomePage() {
                 </div>
               );
             })}
+            {found.active && <ShowMore hidden={hidden} onClick={showMore} />}
           </div>
         )}
 
-        {!isFamilyView && isCurrentMonth && <RecurringIncomeSection key={templatesVersion} />}
+        {!isFamilyView && !found.active && isCurrentMonth && <RecurringIncomeSection key={templatesVersion} />}
 
         {/* Family income groups */}
         {isFamilyView && !familyLoading && (
@@ -261,7 +292,7 @@ export default function IncomePage() {
         {isFamilyView && !familyLoading && !familyFailed && familyIncomes.length === 0 && (
           <div className="flex flex-col items-center py-16 px-8 text-center">
             <p className="text-4xl mb-3">👨‍👩‍👧</p>
-            <p className="font-medium">{t('income.familyEmpty')}</p>
+            <p className="font-medium">{t(search.trim() && allFamilyIncomes.length > 0 ? 'search.noIncome' : 'income.familyEmpty')}</p>
           </div>
         )}
         {isFamilyView && !familyLoading && familyIncomes.length > 0 && (

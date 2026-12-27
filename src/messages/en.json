@@ -212,13 +212,27 @@
     "scopeFuture": "This and future ones",
     "confirmDeleteRecurring": "Delete this income? The monthly repeat stays on; you can turn it off separately."
   },
+  "search": {
+    "label": "Search all months",
+    "placeholder": "Shop, category or amount",
+    "clear": "Clear search",
+    "found": "Found over all time: {n}",
+    "loading": "looking through earlier months…",
+    "inIncome": "Also in income: {n}",
+    "inExpenses": "Also in expenses: {n}",
+    "partial": "No connection: showing only what is saved on this device.",
+    "noExpenses": "Nothing found in expenses",
+    "noIncome": "Nothing found in income",
+    "hint": "Try a single word or the exact amount",
+    "showMore": "Show more: {n}",
+    "familyMonth": "Family entries are searched in the selected month only.",
+    "all": "All results: {n}"
+  },
   "expenses": {
-    "search": "Search by store, comment, category…",
     "all": "All",
     "noExpenses": "No expenses this month",
     "tapToAdd": "Tap + to add your first expense",
     "noResults": "No results",
-    "tryOther": "Try a different search or filter",
     "budget": "Budget",
     "budgetLeft": "left",
     "deletedLabel": "Deleted",
@@ -856,7 +870,7 @@
     "desktop": {
       "searchPlaceholder": "Search expenses, categories…",
       "commands": "Commands",
-      "paletteHint": "↵ open · ESC close · local search",
+      "paletteHint": "↵ open · ESC close",
       "personalBudget": "Personal budget",
       "searchShortcut": "Search (⌘K)",
       "cheatTitle": "HOW TO WRITE",

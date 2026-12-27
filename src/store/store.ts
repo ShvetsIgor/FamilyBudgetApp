@@ -13,6 +13,7 @@ import budgetReducer from '@/features/budget/store/budgetSlice';
 import quickAddReducer from '@/features/quickadd/store/quickAddSlice';
 import suggestionMemoryReducer from '@/features/expenses/store/suggestionMemorySlice';
 import chatReducer from '@/features/chat/store/chatSlice';
+import searchReducer from '@/features/search/searchSlice';
 import notificationsReducer from '@/features/notifications/store/notificationsSlice';
 
 const appReducer = combineReducers({
@@ -29,6 +30,7 @@ const appReducer = combineReducers({
   suggestionMemory: suggestionMemoryReducer,
   chat: chatReducer,
   notifications: notificationsReducer,
+  search: searchReducer,
 });
 
 const rootReducer: typeof appReducer = (state, action) => {

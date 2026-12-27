@@ -6,7 +6,7 @@ import { format, parseISO, isToday, isYesterday } from 'date-fns';
 import type { Locale } from 'date-fns';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 import { useAppSelector, useAppDispatch, useAppStore } from '@/store/store';
-import { mergeExpenses, removeExpense, prependExpense, syncMonthExpenses } from '@/features/expenses/store/expensesSlice';
+import { markExpensesSecret, removeExpense, prependExpense, syncMonthExpenses } from '@/features/expenses/store/expensesSlice';
 import { fetchLastExpenseMonth, fetchMonthExpenses, deleteExpense, restoreExpense, backfillPrivateCategoryExpenses, type ExpenseDeletion } from '@/features/expenses/services/expensesService';
 import { updateRecurringItem } from '@/features/recurring/store/recurringSlice';
 import { ExpenseCard } from '@/features/expenses/components/ExpenseCard';
@@ -17,14 +17,20 @@ import { cn } from '@/shared/utils/cn';
 import type { SerializableExpense } from '@/shared/types';
 import { fetchGoals } from '@/features/savings/services/savingsService';
 import { setGoals } from '@/features/savings/store/savingsSlice';
-import { setExpensesSearch } from '@/features/ui/store/uiSlice';
+import { setEntrySearch } from '@/features/ui/store/uiSlice';
+import { SearchField } from '@/features/search/SearchField';
+import { SearchSummary } from '@/features/search/SearchSummary';
+import { ShowMore } from '@/features/search/ShowMore';
+import { findEntries, indexFamily } from '@/features/search/entrySearch';
+import { useEntrySearch } from '@/features/search/useEntrySearch';
+import { useResultLimit } from '@/features/search/useResultLimit';
+import { formatDayMonth } from '@/shared/utils/yearlessDate';
 import { useT } from '@/shared/hooks/useT';
 import { MonthBar } from '@/shared/components/MonthBar';
 import type { ReadSource } from '@/shared/services/readSource';
 import { useMonthLoad } from '@/shared/hooks/useMonthLoad';
 import { MonthLoadFailed } from '@/shared/components/MonthLoadFailed';
 import { useLastEntryMonth } from '@/shared/hooks/useLastEntryMonth';
-import { Search } from 'lucide-react';
 import { getEffectiveBudget } from '@/features/budget/utils/effectiveBudget';
 import { buildMemberColorMap } from '@/features/family/utils/memberColors';
 import { fetchFamilyMonthExpenses, setExpenseReaction, type FamilyExpense, type FamilyMonthData } from '@/features/family/services/familyBudgetService';
@@ -46,11 +52,11 @@ function groupByDate<T extends { date: string }>(items: T[]): [string, T[]][] {
   return Array.from(map.entries());
 }
 
-function dateLabel(dateStr: string, t: (key: string) => string, locale: Locale): string {
+function dateLabel(dateStr: string, t: (key: string) => string, locale: Locale, anyYear = false): string {
   const d = parseISO(dateStr);
   if (isToday(d)) return t('common.today');
   if (isYesterday(d)) return t('common.yesterday');
-  return format(d, 'EEEE, d MMMM', { locale });
+  return anyYear ? formatDayMonth(d, locale) : format(d, 'EEEE, d MMMM', { locale });
 }
 
 export default function ExpensesPage() {
@@ -65,7 +71,7 @@ export default function ExpensesPage() {
 
   const currentMonth = format(new Date(), 'yyyy-MM');
 
-  const search = useAppSelector((s) => s.ui.expensesSearch);
+  const search = useAppSelector((s) => s.ui.entrySearch);
   const [filterCatId, setFilterCatId] = useState('');
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const t = useT();
@@ -122,6 +128,10 @@ export default function ExpensesPage() {
     userId, isCurrentMonth && expStatus === 'ready' ? null : selectedMonth, loadMonth,
   );
   const lastMonth = useLastEntryMonth(userId, currentMonth, reduxExpenses, fetchLastExpenseMonth);
+  // Words look through every month of the user's own entries; the family is
+  // read a month at a time, so there they only narrow the open month
+  const found = useEntrySearch(search, !isFamilyView);
+  const { shown, hidden, showMore } = useResultLimit('expense', search, found.expenses);
   // The Redux list is a shared cache, not «this month»: other screens merge
   // several months into it (/recurring pulls four for subscription detection),
   // and `mergeExpenses` flips status to 'ready' so the guard below stops
@@ -132,6 +142,7 @@ export default function ExpensesPage() {
     [reduxExpenses, selectedMonth],
   );
 
+  const backfillRunning = useRef(false);
   // №9 migration: flip any loaded expense whose category is private (but was
   // saved before the rule) to secret, so the family stops seeing its amount.
   // Owner-side, idempotent; covers the months the user actually views.
@@ -139,17 +150,15 @@ export default function ExpensesPage() {
     if (!user) return;
     const privateIds = new Set(categories.filter((c) => c.isPrivate).map((c) => c.id));
     if (privateIds.size === 0) return;
-    const pool = reduxExpenses;
-    if (pool.length === 0) return;
-    backfillPrivateCategoryExpenses(user.id, pool, privateIds)
+    if (reduxExpenses.length === 0 || backfillRunning.current) return;
+    backfillRunning.current = true;
+    backfillPrivateCategoryExpenses(user.id, reduxExpenses, privateIds)
+      .catch(() => [])
       .then((fixedIds) => {
-        if (fixedIds.length === 0) return;
-        const fixed = new Set(fixedIds);
-        dispatch(mergeExpenses(pool
-          .filter((e) => fixed.has(e.id))
-          .map((e) => ({ ...e, privacy: 'secret' as const }))));
-      })
-      .catch(() => {});
+        backfillRunning.current = false;
+        // Runs again on the changed list, until nothing is left to fix
+        if (fixedIds.length > 0) dispatch(markExpensesSecret(fixedIds));
+      });
   }, [user, categories, reduxExpenses, dispatch]);
 
   // Family view: aggregate every member's shared expenses for the month
@@ -203,21 +212,12 @@ export default function ExpensesPage() {
     return map;
   }, [expenses, categories, folders, language]);
 
-  const categoryNameById = useMemo(
-    () => new Map(categories.map((c) => [c.id, c.name])),
-    [categories],
+  const filteredExpenses = useMemo(
+    () => (found.active
+      ? shown
+      : expenses.filter((e) => !filterCatId || matchesExpenseListFilter(e, filterCatId))),
+    [found.active, shown, expenses, filterCatId],
   );
-
-  const filteredExpenses = useMemo(() => {
-    const q = search.toLowerCase();
-    return expenses.filter((e) => {
-      const listMeta = listMetaById.get(e.id);
-      const matchesSearch = !q || [e.store, e.comment, categoryNameById.get(e.categoryId), listMeta?.labelSource]
-        .some((v) => v?.toLowerCase().includes(q));
-      const matchesCat = !filterCatId || matchesExpenseListFilter(e, filterCatId);
-      return matchesSearch && matchesCat;
-    });
-  }, [expenses, search, filterCatId, listMetaById, categoryNameById]);
 
   const filterOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -238,13 +238,9 @@ export default function ExpensesPage() {
 
   const familyExpenses = useMemo(() => familyData?.expenses ?? [], [familyData]);
   const familyFiltered = useMemo(() => {
-    const q = search.toLowerCase();
-    if (!q) return familyExpenses;
-    return familyExpenses.filter((e) => {
-      const catName = familyData?.categoryMeta[`${e.memberId}|${e.categoryId}`]?.name;
-      return [e.store, e.comment, catName, e.memberName].some((v) => v?.toLowerCase().includes(q));
-    });
-  }, [familyExpenses, familyData, search]);
+    if (!search.trim()) return familyExpenses;
+    return findEntries(indexFamily(familyExpenses, familyData?.categoryMeta ?? {}, t), search);
+  }, [familyExpenses, familyData, search, t]);
   // Currencies are never summed together — not across family members, and not
   // within one person either (a $12 subscription must not become ₪12). The own
   // currency is the headline; anything else rides alongside it.
@@ -264,7 +260,7 @@ export default function ExpensesPage() {
       currentMonth={currentMonth}
       lastMonth={lastMonth}
       selected={selectedMonth}
-      onSelect={(m) => { setSelectedMonth(m); dispatch(setExpensesSearch('')); setFilterCatId(''); }}
+      onSelect={(m) => { setSelectedMonth(m); dispatch(setEntrySearch('')); setFilterCatId(''); }}
     />
   );
 
@@ -287,7 +283,13 @@ export default function ExpensesPage() {
     <div className="lg:grid lg:grid-cols-3 lg:gap-6 lg:items-start">
       {/* ── List column ── */}
       <div className="lg:col-span-2 flex flex-col">
-        {/* Header — architectural: large number + budget bar */}
+        {/* First on the page, so it stays in place when results replace the month */}
+        <SearchField className="mx-4 my-2 lg:hidden" />
+        {found.active ? (
+          <SearchSummary kind="expense" found={found.expenses} other={found.incomes.length}
+            loading={found.loading} failed={found.failed} onRetry={found.retry} />
+        ) : (
+        /* Header — architectural: large number + budget bar */
         <div className="px-4 pt-6 pb-4 lg:px-0 lg:pt-0" style={{ borderBottom: '2px solid hsl(var(--foreground))', background: 'hsl(var(--card))' }}>
           <p style={{ fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'hsl(var(--muted-foreground))', marginBottom: 8 }}>
             {format(parseISO(selectedMonth + '-01'), 'LLLL yyyy', { locale: dfLocale })}
@@ -332,9 +334,10 @@ export default function ExpensesPage() {
             </div>
           )}
         </div>
+        )}
 
         {/* Mine / Family toggle */}
-        {familyAvailable && (
+        {familyAvailable && !found.active && (
           <div className="px-4 pt-3 lg:px-0" style={{ background: 'hsl(var(--card))' }}>
             <div className="inline-flex rounded-full bg-muted p-0.5">
               {(['mine', 'family'] as const).map((m) => (
@@ -352,68 +355,55 @@ export default function ExpensesPage() {
         )}
 
         {/* Month bar */}
-        {monthBar}
+        {!found.active && monthBar}
+        {isFamilyView && search.trim() && (
+          <p className="px-4 pt-2 text-sm text-muted-foreground lg:px-0">{t('search.familyMonth')}</p>
+        )}
 
-        {/* Search + filter */}
-        <div className="px-4 mt-3 mb-2 flex flex-col gap-2 lg:px-0">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => dispatch(setExpensesSearch(e.target.value))}
-            placeholder={t('expenses.search')}
-            className="lg:hidden w-full rounded-xl border border-border bg-card px-4 py-2.5 text-sm outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 placeholder:text-muted-foreground"
-          />
-          {!isFamilyView && expenses.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-              <button
-                onClick={() => setFilterCatId('')}
-                className={`min-h-11 shrink-0 rounded-full px-3 text-sm font-medium transition-colors ${!filterCatId ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
-              >
-                {t('expenses.all')}
-              </button>
-              {filterOptions.map((option) => (
-                  <button
-                    key={option.key}
-                    onClick={() => setFilterCatId(filterCatId === option.key ? '' : option.key)}
-                    className={`min-h-11 shrink-0 flex items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors ${filterCatId === option.key ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
-                  >
-                    <StickerIcon icon={option.icon} color={option.color} className="h-3.5 w-3.5" />
-                    <span>{option.label}</span>
-                  </button>
-                ))}
-            </div>
-          )}
-        </div>
+        {/* Category filter */}
+        {!isFamilyView && !found.active && expenses.length > 0 && (
+          <div className="mt-3 mb-2 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-none lg:px-0">
+            <button
+              onClick={() => setFilterCatId('')}
+              className={`min-h-11 shrink-0 rounded-full px-3 text-sm font-medium transition-colors ${!filterCatId ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
+            >
+              {t('expenses.all')}
+            </button>
+            {filterOptions.map((option) => (
+                <button
+                  key={option.key}
+                  onClick={() => setFilterCatId(filterCatId === option.key ? '' : option.key)}
+                  className={`min-h-11 shrink-0 flex items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors ${filterCatId === option.key ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
+                >
+                  <StickerIcon icon={option.icon} color={option.color} className="h-3.5 w-3.5" />
+                  <span>{option.label}</span>
+                </button>
+              ))}
+          </div>
+        )}
 
         {/* Loading */}
-        {!isFamilyView && failed && <MonthLoadFailed partial={expenses.length > 0} onRetry={retry} />}
-        {(isFamilyView ? familyLoading : loading) && (
+        {!isFamilyView && !found.active && failed && <MonthLoadFailed partial={expenses.length > 0} onRetry={retry} />}
+        {(isFamilyView ? familyLoading : loading && !found.active) && (
           <div className="flex justify-center py-16">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" />
           </div>
         )}
 
         {/* Empty states */}
-        {!isFamilyView && !loading && !failed && expenses.length === 0 && (
+        {!isFamilyView && !found.active && !loading && !failed && expenses.length === 0 && (
           <div className="flex flex-col items-center py-16 px-8 text-center">
             <p className="text-4xl mb-3">📭</p>
             <p className="font-medium">{t('expenses.noExpenses')}</p>
             <p className="text-sm text-muted-foreground mt-1">{t('expenses.tapToAdd')}</p>
           </div>
         )}
-        {!isFamilyView && !loading && expenses.length > 0 && filteredExpenses.length === 0 && (
-          <div className="flex flex-col items-center py-12 px-8 text-center">
-            <Search className="mx-auto mb-3 h-9 w-9 text-muted-foreground" strokeWidth={1.6} />
-            <p className="font-medium">{t('expenses.noResults')}</p>
-            <p className="text-sm text-muted-foreground mt-1">{t('expenses.tryOther')}</p>
-          </div>
-        )}
 
         {/* Upcoming recurring (mobile only) */}
-        {isCurrentMonth && <div className="lg:hidden"><UpcomingBills collapsible /></div>}
+        {isCurrentMonth && !found.active && <div className="lg:hidden"><UpcomingBills collapsible /></div>}
 
         {/* Expense groups */}
-        {!isFamilyView && !loading && (
+        {!isFamilyView && (found.active || !loading) && (
           <div className="flex flex-col pb-4">
             {expenseGroups.map(([day, items]) => {
               const dayTotals = groupByCurrency(items as SerializableExpense[]);
@@ -422,7 +412,7 @@ export default function ExpensesPage() {
                   {/* Day header */}
                   <div className="flex items-center justify-between px-4 py-2 lg:px-0" style={{ background: 'hsl(var(--muted)/0.4)' }}>
                     <span style={{ fontSize: 10, letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 800, color: 'hsl(var(--muted-foreground))' }}>
-                      {dateLabel(day, t, dfLocale)}
+                      {dateLabel(day, t, dfLocale, found.active)}
                     </span>
                     <span style={{ fontSize: 10, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'hsl(var(--muted-foreground))' }}>
                       {formatCurrencyTotals(dayTotals, { sign: '-', fallback: currency })}
@@ -466,6 +456,7 @@ export default function ExpensesPage() {
                 </div>
               );
             })}
+            {found.active && <ShowMore hidden={hidden} onClick={showMore} />}
           </div>
         )}
 
@@ -481,7 +472,7 @@ export default function ExpensesPage() {
         {isFamilyView && !familyLoading && !familyFailed && familyFiltered.length === 0 && (
           <div className="flex flex-col items-center py-16 px-8 text-center">
             <p className="text-4xl mb-3">👨‍👩‍👧</p>
-            <p className="font-medium">{t('expenses.familyEmpty')}</p>
+            <p className="font-medium">{t(search.trim() && familyExpenses.length > 0 ? 'search.noExpenses' : 'expenses.familyEmpty')}</p>
           </div>
         )}
         {isFamilyView && !familyLoading && familyFiltered.length > 0 && (
@@ -569,7 +560,8 @@ export default function ExpensesPage() {
               const { expense, deletion } = undoItem;
               setUndoItem(null);
               restoreExpense(user.id, deletion).then(recurring => {
-                dispatch(prependExpense(expense));
+                // Written again just now; its old time would read as «untouched»
+                dispatch(prependExpense({ ...expense, updatedAt: new Date().toISOString() }));
                 if (recurring) dispatch(updateRecurringItem(recurring));
                 if (expense.goalId) void fetchGoals(user.id).then(goals => dispatch(setGoals(goals))).catch(() => {});
               }).catch(() => window.alert(t('common.error')));

@@ -11,7 +11,7 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/
 import { doc, setDoc, Timestamp } from 'firebase/firestore';
 import {
   E2E_PROJECT_ID, AUTH_EMULATOR, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT,
-  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY, KIM, LEO, LEO_DECEMBER,
+  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY, KIM, LEO, MIA, LEO_DECEMBER,
 } from './constants';
 
 async function createAuthUser(email: string, password: string): Promise<string> {
@@ -41,6 +41,7 @@ export interface SeededUsers {
   judyUid: string;
   kimUid: string;
   leoUid: string;
+  miaUid: string;
 }
 
 function profile(uid: string, name: string, email: string, extra: Record<string, unknown> = {}) {
@@ -66,6 +67,7 @@ export async function seedEmulators(): Promise<SeededUsers> {
   const judyUid = await createAuthUser(JUDY.email, PASSWORD);
   const kimUid = await createAuthUser(KIM.email, PASSWORD);
   const leoUid = await createAuthUser(LEO.email, PASSWORD);
+  const miaUid = await createAuthUser(MIA.email, PASSWORD);
 
   const testEnv: RulesTestEnvironment = await initializeTestEnvironment({
     projectId: E2E_PROJECT_ID,
@@ -194,6 +196,33 @@ export async function seedEmulators(): Promise<SeededUsers> {
       tags: [], privacy: 'regular', createdAt: leoDay, updatedAt: leoDay,
     });
 
+    // Mia: the same shop two years ago and today, another one in between
+    await setDoc(doc(db, 'users', miaUid), profile(miaUid, MIA.name, MIA.email));
+    await setDoc(doc(db, 'categories', miaUid, 'expense', 'mia-food'), {
+      userId: miaUid, name: 'Food', icon: 'box', color: '#8AA9D6', type: 'expense', order: 0, isPrivate: false,
+    });
+    await setDoc(doc(db, 'categories', miaUid, 'income', 'mia-pay'), {
+      userId: miaUid, name: 'Pay', icon: 'coin', color: '#18A957', type: 'income', order: 0, isPrivate: false,
+    });
+    const today = new Date();
+    const twoYearsAgo = Timestamp.fromDate(new Date(today.getFullYear() - 2, today.getMonth(), 10, 12));
+    const monthsAgo = Timestamp.fromDate(new Date(today.getFullYear(), today.getMonth() - 3, 10, 12));
+    for (const [id, store, amount, date] of [
+      ['mia-old', 'Bike workshop', 412.5, twoYearsAgo], ['mia-mid', 'Book corner', 64, monthsAgo], ['mia-now', 'Bike rental', 30, Timestamp.now()],
+    ] as const) {
+      await setDoc(doc(db, 'expenses', miaUid, 'items', id), {
+        userId: miaUid, amount, currency: 'ILS', categoryId: 'mia-food', store,
+        date, paymentMethod: 'card', tags: [], privacy: 'regular', splits: [],
+        isRecurring: false, createdAt: date, updatedAt: date,
+      });
+    }
+    for (const [id, comment, amount, date] of [['mia-inc', 'Sold my bike', 700, twoYearsAgo], ['mia-inc-2', 'Bike refund', 90, monthsAgo]] as const) {
+      await setDoc(doc(db, 'incomes', miaUid, 'items', id), {
+        userId: miaUid, amount, currency: 'ILS', categoryId: 'mia-pay', comment, date,
+        tags: [], privacy: 'regular', createdAt: date, updatedAt: date,
+      });
+    }
+
     // Ivy: eight bills due today, a goal and today's purchase
     await setDoc(doc(db, 'users', ivyUid), profile(ivyUid, IVY.name, IVY.email));
     await setDoc(doc(db, 'categories', ivyUid, 'expense', 'ivy-cat'), {
@@ -287,5 +316,5 @@ export async function seedEmulators(): Promise<SeededUsers> {
   });
 
   await testEnv.cleanup();
-  return { aliceUid, bobUid, carolUid, daveUid, erinUid, frankUid, graceUid, heidiUid, ivyUid, judyUid, kimUid, leoUid };
+  return { aliceUid, bobUid, carolUid, daveUid, erinUid, frankUid, graceUid, heidiUid, ivyUid, judyUid, kimUid, leoUid, miaUid };
 }

@@ -1,12 +1,14 @@
 'use client';
 import { useIsDesktop } from '@/shared/hooks/useIsDesktop';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { MobileBottomNav } from './MobileBottomNav';
-import { SectionTabs } from './SectionTabs';
+import { inRoutes, SectionTabs, TRANSACTION_ROUTES } from './SectionTabs';
+import { useAppDispatch } from '@/store/store';
+import { setEntrySearch } from '@/features/ui/store/uiSlice';
 import { UpdateBanner } from './UpdateBanner';
 import { AddFab, hasAddFab } from './AddFab';
 import { cn } from '@/shared/utils/cn';
@@ -25,6 +27,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // and one subscription replaces re-reading the messages on every visit
   useChatMessages();
   useMonthRefresh();
+  const dispatch = useAppDispatch();
+  // A search outlives a look at what it found, nothing else: returning to the
+  // list later, or having added an entry, must show the month
+  const keepsSearch = inRoutes(pathname, TRANSACTION_ROUTES) && !pathname.endsWith('/new');
+  useEffect(() => { if (!keepsSearch) dispatch(setEntrySearch('')); }, [keepsSearch, dispatch]);
 
   // One tree, not two hidden by CSS. `display: none` stops painting, not React:
   // the hidden copy of every page still mounted and ran its effects, so each

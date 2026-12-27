@@ -1,4 +1,4 @@
-import { READ, type ReadSource } from '@/shared/services/readSource';
+import { ENTRY_PAGE_SIZE, READ, type EntryPage, type ReadSource } from '@/shared/services/readSource';
 import { buildStatsDelta, buildMonthlyStatsPatch, type StatsDelta } from '../utils/expenseStats';
 export { statsPatchShape, type StatsDelta } from '../utils/expenseStats';
 import {
@@ -37,7 +37,6 @@ import type {
   SplitItem,
 } from '@/shared/types';
 
-const PAGE_SIZE = 20;
 const MONEY_EPSILON = 0.01;
 
 function expCol(userId: string) {
@@ -104,6 +103,17 @@ export async function fetchMonthExpenses(userId: string, month: string, source: 
     query(expCol(userId), where('date', '>=', from), where('date', '<', to), orderBy('date', 'desc')),
   );
   return snap.docs.map((d) => toSerializable(d.id, d.data()));
+}
+
+/** Entries of every month, newest first, a page at a time. */
+export async function fetchExpensePage(userId: string, source: ReadSource, after?: EntryPage<SerializableExpense>['next']): Promise<EntryPage<SerializableExpense>> {
+  const { docs } = await READ[source](
+    query(expCol(userId), orderBy('date', 'desc'), ...(after ? [startAfter(after)] : []), limit(ENTRY_PAGE_SIZE)),
+  );
+  return {
+    list: docs.map((d) => toSerializable(d.id, d.data())),
+    next: docs.length === ENTRY_PAGE_SIZE ? docs[docs.length - 1] : undefined,
+  };
 }
 
 /**
@@ -457,7 +467,7 @@ export async function backfillPrivateCategoryExpenses(
     e.privacy !== 'secret'
     && (privateCategoryIds.has(e.categoryId)
         || (e.splits ?? []).some((s) => privateCategoryIds.has(s.categoryId))),
-  );
+  ).slice(0, 400); // one batch; the caller runs again until nothing is left
   if (toFix.length === 0) return [];
   const batch = writeBatch(getDb());
   for (const e of toFix) {

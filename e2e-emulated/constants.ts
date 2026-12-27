@@ -32,4 +32,6 @@ export const JUDY = { email: 'judy@e2e.test', name: 'Judy' };
 export const KIM = { email: 'kim@e2e.test', name: 'Kim' };
 /** One purchase and one income on 30 December; the new-year spec opens the app on 2 January. */
 export const LEO = { email: 'leo@e2e.test', name: 'Leo' };
+/** Purchases two years ago, three months ago and today, and an old income: the search must reach all of them. */
+export const MIA = { email: 'mia@e2e.test', name: 'Mia' };
 export const LEO_DECEMBER = new Date(new Date().getFullYear(), 11, 30, 12);

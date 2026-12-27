@@ -19,8 +19,10 @@ export interface MonthSync<T extends Entry> {
  * on this device while the read was running: an entry added meanwhile stays,
  * one deleted meanwhile does not come back, a newer local edit wins.
  */
-export function syncMonth<T extends Entry>(current: T[], { month, list, knownIds, partial }: MonthSync<T>): T[] {
-  const known = new Set(knownIds);
+export function syncMonth<T extends Entry>(
+  current: T[], { month, list, knownIds, partial }: MonthSync<T>, deletedIds: readonly string[] = [],
+): T[] {
+  const known = new Set([...knownIds, ...deletedIds]);
   const local = new Map(current.map((entry) => [entry.id, entry]));
   const incoming = new Set(list.map((entry) => entry.id));
   return [

@@ -12,6 +12,7 @@ import {
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { getFirebaseAuth, getDb } from '@/shared/lib/firebase';
+import { pauseReminders } from '@/features/reminders/pushClient';
 import type { UserProfile } from '@/shared/types';
 
 export async function createUserProfile(uid: string, data: { name: string; email: string }): Promise<UserProfile> {
@@ -122,6 +123,9 @@ export async function registerWithEmail(name: string, email: string, password: s
 }
 
 export async function signOut(): Promise<void> {
+  const uid = getFirebaseAuth().currentUser?.uid;
+  // While still signed in: afterwards the server refuses to remove the device
+  if (uid) await pauseReminders(uid).catch(() => {});
   await firebaseSignOut(getFirebaseAuth());
 }
 

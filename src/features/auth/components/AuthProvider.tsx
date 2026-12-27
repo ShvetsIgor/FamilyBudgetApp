@@ -11,6 +11,7 @@ import { setCurrency, setDarkMode, setLanguage, setTheme, setWeekStart, hydrateB
 import { setCategories, setFolders } from '@/features/categories/store/categoriesSlice';
 import { hydrateSuggestionMemory } from '@/features/expenses/store/suggestionMemorySlice';
 import { seedDefaultCategories } from '@/features/categories/services/categoriesService';
+import { dropSubscription } from '@/features/reminders/pushClient';
 import type { UserProfile } from '@/shared/types';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -65,6 +66,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const isCurrent = () => current === generation && auth.currentUser === firebaseUser;
       if (!firebaseUser) {
         dispatch(setUser(null));
+        // However the session ended, this device shows nobody's bills any more
+        void dropSubscription();
         return;
       }
 

@@ -28,7 +28,7 @@ import { useT } from '@/shared/hooks/useT';
 import { useIsDesktop } from '@/shared/hooks/useIsDesktop';
 import { fetchMonthExpenses } from '@/features/expenses/services/expensesService';
 import { getCurrencySymbol } from '@/shared/utils/currency';
-import { getNotificationPermission, requestNotificationPermission } from '@/shared/hooks/useNotifications';
+import { RemindersCard } from '@/features/reminders/RemindersCard';
 import { fetchMonthIncome } from '@/features/income/services/incomeService';
 import { fetchRecurring } from '@/features/recurring/services/recurringService';
 import { fetchGoals } from '@/features/savings/services/savingsService';
@@ -77,7 +77,6 @@ export default function AccountPage() {
   const [helpOpen, setHelpOpen] = useState(false);
   const dfLocale = useDateFnsLocale();
 
-  const [notifPermission, setNotifPermission] = useState<string>(() => getNotificationPermission());
   const [exportMonth, setExportMonth] = useState(format(new Date(), 'yyyy-MM'));
   const [exportType, setExportType] = useState<'expenses' | 'income' | 'both'>('both');
   const [exportFormat, setExportFormat] = useState<'xlsx' | 'csv'>('xlsx');
@@ -476,25 +475,6 @@ export default function AccountPage() {
     </div>
   );
 
-  const notificationsBlock = (
-    <div className="rounded-2xl border border-border bg-card p-4 flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">{t('notifications.title')}</p>
-      <p className="text-xs text-muted-foreground/70">{t('notifications.description')}</p>
-      {notifPermission === 'unsupported' ? (
-        <p className="text-xs text-muted-foreground italic">{t('notifications.unsupported')}</p>
-      ) : notifPermission === 'granted' ? (
-        <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">{t('notifications.enabled')}</p>
-      ) : notifPermission === 'denied' ? (
-        <p className="text-xs text-destructive">{t('notifications.denied')}</p>
-      ) : (
-        <button onClick={async () => { const g = await requestNotificationPermission(); setNotifPermission(g ? 'granted' : 'denied'); }}
-          className="rounded-xl bg-primary/10 text-primary py-2.5 text-sm font-semibold hover:bg-primary/20 transition-colors">
-          {t('notifications.enable')}
-        </button>
-      )}
-    </div>
-  );
-
   const exportBlock = (
     <div className="rounded-2xl border border-border bg-card p-4 flex flex-col gap-3 overflow-hidden w-full min-w-0">
       <p className="text-xs text-muted-foreground">{t('export.title')}</p>
@@ -674,25 +654,9 @@ export default function AccountPage() {
               <option value="sunday">{t('account.weekSunday')}</option>
             </select>
           </div>
-          {/* Notifications */}
-          <div className="flex items-center gap-3 px-4 py-3.5">
-            <div className="h-10 w-10 rounded-[14px] flex items-center justify-center text-[18px] shrink-0" style={{ background: '#C97B8422' }}>🔔</div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-foreground">{t('notifications.title')}</p>
-              <p className="text-xs font-semibold text-muted-foreground mt-0.5">
-                {notifPermission === 'granted' ? t('notifications.enabled') : notifPermission === 'denied' ? t('notifications.denied') : t('notifications.enable')}
-              </p>
-            </div>
-            {notifPermission === 'default' && (
-              <button
-                onClick={async () => { const g = await requestNotificationPermission(); setNotifPermission(g ? 'granted' : 'denied'); }}
-                className="text-xs font-extrabold text-primary border-0 bg-transparent cursor-pointer"
-              >
-                {t('notifications.enable')}
-              </button>
-            )}
-          </div>
         </>)}
+
+        <RemindersCard key={user.id} uid={user.id} />
 
         {mobileLabel(t('account.data.title'))}
         {exportBlock}
@@ -729,7 +693,7 @@ export default function AccountPage() {
         {/* Right: preferences + misc */}
         <div className="flex flex-col gap-4 pt-[88px]">
           {preferencesBlock}
-          {notificationsBlock}
+          <RemindersCard key={user.id} uid={user.id} />
           {quickLinks}
           <div className="fb-card overflow-hidden">{passwordRow}</div>
           <ShortcutTokens key={user.id} uid={user.id} />

@@ -1,10 +1,13 @@
 import type { Breadcrumb, ErrorEvent } from '@sentry/nextjs';
+import { isPushEndpoint } from '@/features/reminders/pushEndpoint';
 
 // Shared by the browser, Node and edge SDKs: type-only import, no runtime dependency.
 const SECRET_HEADER = /^(authorization|proxy-authorization|cookie|set-cookie|forwarded|x-forwarded-for|x-real-ip)$|^x-vercel-|^x-.*(auth|token|key|secret|session|signature|csrf)/i;
 const HTTP_CATEGORIES = new Set(['http', 'fetch', 'xhr']);
 
 const withoutQuery = (url: unknown) => typeof url === 'string' ? url.split(/[?#]/, 1)[0] : url;
+/** The path of a push address identifies one person's phone. */
+const withoutDevice = (url: unknown) => isPushEndpoint(url) ? new URL(url).origin : url;
 
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
   const data = breadcrumb.data;
@@ -21,7 +24,7 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
   if (!data) return breadcrumb;
   if (breadcrumb.category && HTTP_CATEGORIES.has(breadcrumb.category)) {
     const kept: Record<string, unknown> = {};
-    if (data.url !== undefined) kept.url = withoutQuery(data.url);
+    if (data.url !== undefined) kept.url = withoutDevice(withoutQuery(data.url));
     if (data.method !== undefined) kept.method = data.method;
     if (data.status_code !== undefined) kept.status_code = data.status_code;
     return { ...breadcrumb, data: kept };

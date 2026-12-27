@@ -2,7 +2,7 @@
 
 import { format, parseISO } from 'date-fns';
 import { getDateFnsLocale } from '@/shared/utils/dateLocale';
-import { X, Bell, Sunrise, BarChart2, Users, AlertTriangle, Tv } from 'lucide-react';
+import { X, Bell, Sunrise, BarChart2, Users, AlertTriangle, CalendarClock, Tv } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useAppSelector, useAppDispatch } from '@/store/store';
 import { markRead, markAllRead, clearNotifications } from '../store/notificationsSlice';
@@ -20,6 +20,7 @@ const KIND_ICONS: Record<string, typeof Bell> = {
   family_invite: Users,
   alert: AlertTriangle,
   subscriptions: Tv,
+  bills: CalendarClock,
 };
 
 export function NotificationsPanel({ onClose }: Props) {
@@ -36,6 +37,7 @@ export function NotificationsPanel({ onClose }: Props) {
     alert: '/budget',
     morning: '/home',
     subscriptions: '/recurring',
+    bills: '/recurring',
   };
 
   function handleOpen() {
@@ -141,7 +143,7 @@ export function NotificationsPanel({ onClose }: Props) {
                     <p className="m-0 text-[13.5px] font-extrabold leading-tight" style={{ color: C.fg }}>
                       {n.title}
                     </p>
-                    <p className="m-0 mt-0.5 text-[12px] font-semibold leading-snug" style={{ color: C.sub }}>
+                    <p className="m-0 mt-0.5 whitespace-pre-line text-[12px] font-semibold leading-snug" style={{ color: C.sub }}>
                       {n.text}
                     </p>
                     {dateLabel && (

@@ -1,8 +1,8 @@
 import 'server-only';
 import * as Sentry from '@sentry/nextjs';
 
-export type MonitoredRoute = 'chat_parse' | 'siri_expense' | 'account_delete' | 'receipt_parse';
-export type FailureStage = 'auth' | 'request_check' | 'rate_limit' | 'context' | 'parser' | 'save';
+export type MonitoredRoute = 'chat_parse' | 'siri_expense' | 'account_delete' | 'receipt_parse' | 'reminders' | 'push_test';
+export type FailureStage = 'auth' | 'request_check' | 'rate_limit' | 'context' | 'parser' | 'save' | 'send';
 
 const SAFE_TOKEN = /^[A-Za-z0-9_-]{1,64}$/;
 const CAPACITY_REPORT_INTERVAL = 600_000;

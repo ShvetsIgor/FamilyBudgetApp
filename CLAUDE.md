@@ -85,6 +85,7 @@ src/
       recurring/page.tsx          recurring templates + mark-as-paid flow
   features/
     search/                       search over the entries of every month
+    reminders/                    payment reminders: what is due, push devices, server sender
     home/                         phone Home: open questions, latest entries, screen
     chat/
       bot/                        bot context, save/clarify flow, morning/weekly cards
@@ -320,7 +321,7 @@ Runtime contract update:
 
 ## Known Gaps
 
-- **Firebase stays on the free Spark plan** — no Cloud Functions, no FCM server pushes, no server-side triggers. All notifications are pull-based on the client (bell digest on launch); any future feature must work without a backend.
+- **Firebase stays on the free Spark plan** — no Cloud Functions, no FCM SDK, no server-side triggers. Payment reminders are the one server push (Web Push from a Next route, started by a daily Vercel cron); every other notification is pull-based on the client (bell).
 - Family budget is read-only sharing of expenses, incomes, savings goals and analytics (with member colors and per-goal privacy). Editing family members' entries is not implemented.
 - Split persistence is still one `Expense` document with `splits[]`.
   There is no separate `splitGroup` entity yet.
@@ -335,6 +336,8 @@ Runtime contract update:
 - Family category names are resolved one `getDoc` at a time on purpose: `firestore.rules` allows `list` on `categories/{uid}` to the owner only, so members can `get` a sibling's non-private category but never enumerate them. Each distinct (member, category) is read once per load; nothing is cached across loads, so a privacy change or an account switch cannot reuse earlier metadata.
 
 ## Change Log
+
+- **2026-12-28** — Payment reminders arrive with the app closed (`src/features/reminders`). They used to be `new Notification()` fired only while the app was open, always in English, two days ahead whatever the payment said. **What is said** (`bills.ts`, shared by server and bell): `reminderDays` ahead, on the day, and once the day after if still unpaid; a payment never marked as paid is reminded of again for its next occurrences; a moment that fell on a skipped day is caught up (at most 7 days back); several payments make one notification. **Sending**: `vercel.json` starts `GET /api/cron/reminders` eight times a day (Hobby allows each entry once a day), so every time zone gets it from 8:00 to 20:59 local and a failed run is repeated by the next; a device gets at most one a day, claimed in a transaction (`lastDay`) before sending, because Vercel may deliver a run twice, and given back when sending fails. Web Push with our own VAPID keys (`web-push`), no paid service. **Devices**: `users/{uid}/pushDevices/{sha256(endpoint)}`, written by the owner, `lastDay` only by the server; only the browsers' own push hosts are accepted (`isPushEndpoint`), and an address registered under two accounts belongs to the one that used it last. **On the device** (`pushClient.ts`): permission is asked for only by a tap (Settings → Payment reminders, or the hint on `/recurring`), «Send a test» goes through `POST /api/push/test` (3 a minute, 20 a day); sign-out removes the device and its subscription, and the same person signing in again gets them back. On iPhone it works only from the Home Screen, and the card says so. The worker (`src/app/pushEvents.ts`) always shows a notification, since iOS withdraws the permission otherwise; a tap moves the open app through its router, so typed text is not lost. The bell gets the same reminder once a day (kind `bills`). **Environment**: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`, optional `VAPID_SUBJECT`; without them the card is hidden and the cron route answers 401/503. Changing the key pair cancels subscriptions until each device's next launch. **`firestore.rules` changed and must be deployed with this version.** `/privacy` describes reminders. Tests: `reminders.bills`, `reminders.api` (decrypts the real message), `reminders.device`, `reminders.bell`, `rules-tests/reminders` (5, sender on the emulator), rules cases, E2E `reminders` (full Chromium: the headless shell refuses notifications). Known limit: turning reminders off and on (or signing out and in) may repeat that day's reminder once. The built cron route was run against the emulator with only Apple's server stubbed: one encrypted push, and none on a second run. Baseline: lint clean, tsc clean, unit **1375**, rules **80**, E2E **54** + smoke **14**, build clean. Not released yet: the keys are not in Vercel. Not verified: delivery to a real iPhone.
 
 - **2026-12-27** — Released to production: saving without internet (commit `f076eea7`, all four CI jobs green). Candidate `family-budget-q6buc5dct` (`dpl_4Q97MqL71YJcpFARzZQZ4uUd61dM`) built with `--skip-domain`, smoke-checked, then promoted; afterwards login, `/privacy`, manifest and `/sw.js` answer 200 and the four protected API routes 401. Firestore rules unchanged. Rollback target: `family-budget-f58coeypf`. Not verified: authenticated flows on a real iPhone.
 

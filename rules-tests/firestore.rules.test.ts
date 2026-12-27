@@ -187,6 +187,42 @@ describe('personal shortcut tokens', () => {
   });
 });
 
+// ── Devices for payment reminders ────────────────────────────────────────
+
+describe('push devices', () => {
+  const device = (over: Record<string, unknown> = {}) => ({
+    endpoint: 'https://web.push.apple.com/x', p256dh: 'p', auth: 'a', timeZone: 'Asia/Jerusalem', language: 'ru', updatedAt: serverTimestamp(), ...over,
+  });
+  const path = ['users', 'alice', 'pushDevices', 'phone'] as const;
+
+  it('the owner registers, refreshes and removes a device; nobody else sees its address', async () => {
+    const ref = doc(ctx('alice'), ...path);
+    await assertSucceeds(setDoc(ref, device(), { merge: true }));
+    await assertSucceeds(setDoc(ref, device({ language: 'en' }), { merge: true }));
+    for (const uid of ['bob', 'mallory']) {
+      await assertFails(getDoc(doc(ctx(uid), ...path)));
+      await assertFails(setDoc(doc(ctx(uid), ...path), device()));
+      await assertFails(deleteDoc(doc(ctx(uid), ...path)));
+    }
+    await assertFails(getDocs(collectionGroup(ctx('alice'), 'pushDevices')));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  it('a refresh keeps the server\'s mark, which the owner cannot set or change', async () => {
+    const ref = doc(ctx('alice'), ...path);
+    await assertFails(setDoc(ref, device({ lastDay: '2026-12-31' })));
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), ...path), { ...device(), lastDay: '2026-12-31' }));
+    await assertSucceeds(setDoc(ref, device({ timeZone: 'UTC' }), { merge: true }));
+    await assertFails(updateDoc(ref, { lastDay: '2020-01-01', updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(ref, device()));
+  });
+
+  it.each([{ endpoint: 'http://web.push.apple.com/x' }, { endpoint: 1 }, { endpoint: `https://${'x'.repeat(1100)}` },
+    { language: 'he' }, { timeZone: 'x'.repeat(101) }, { extra: true }, { updatedAt: Timestamp.fromMillis(0) }])('rejects malformed data %j', async (over) => {
+    await assertFails(setDoc(doc(ctx('alice'), ...path), device(over)));
+  });
+});
+
 // ── Family membership / join ─────────────────────────────────────────────
 
 describe('family membership', () => {

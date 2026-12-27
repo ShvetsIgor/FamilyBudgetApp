@@ -8,11 +8,10 @@ import {
   PiggyBank, Repeat2, Wallet, Banknote,
   LogOut, UserCircle,
 } from 'lucide-react';
-import { signOut } from 'firebase/auth';
+import { signOut } from '@/features/auth/services/authService';
 import { useAppSelector } from '@/store/store';
 import { useT } from '@/shared/hooks/useT';
 import { cn } from '@/shared/utils/cn';
-import { getFirebaseAuth } from '@/shared/lib/firebase';
 
 const NAV_SECTIONS = [
   {
@@ -47,8 +46,7 @@ export function Sidebar() {
   const t = useT();
 
   async function handleLogout() {
-    const auth = await getFirebaseAuth();
-    await signOut(auth);
+    await signOut();
     router.replace('/auth/login');
   }
 

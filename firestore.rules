@@ -262,6 +262,28 @@ service cloud.firestore {
         // server-managed; clients cannot rewrite hashes or timestamps.
         allow update: if false;
       }
+
+      // Devices that receive payment reminders. The address is a secret of the
+      // owner's browser; `lastDay` (already reminded today) belongs to the server.
+      match /pushDevices/{deviceId} {
+        function isDevice() {
+          return request.resource.data.keys().hasAll(['endpoint', 'p256dh', 'auth', 'timeZone', 'language', 'updatedAt'])
+            && request.resource.data.endpoint is string
+            && request.resource.data.endpoint.matches('^https://.*')
+            && request.resource.data.endpoint.size() <= 1024
+            && request.resource.data.p256dh is string && request.resource.data.p256dh.size() <= 200
+            && request.resource.data.auth is string && request.resource.data.auth.size() <= 100
+            && request.resource.data.timeZone is string && request.resource.data.timeZone.size() <= 100
+            && request.resource.data.language in ['en', 'ru']
+            && request.resource.data.updatedAt == request.time;
+        }
+        allow read, delete: if isOwner(uid);
+        allow create: if ownerWrite(uid) && isDevice()
+          && request.resource.data.keys().hasOnly(['endpoint', 'p256dh', 'auth', 'timeZone', 'language', 'updatedAt']);
+        allow update: if ownerWrite(uid) && isDevice()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['endpoint', 'p256dh', 'auth', 'timeZone', 'language', 'updatedAt']);
+      }
     }
 
     // ── Families ─────────────────────────────────────────────────────────

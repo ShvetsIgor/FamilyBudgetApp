@@ -57,6 +57,7 @@ import { MiniCalendar } from '@/shared/components/MiniCalendar';
 import { normalizeNameKey } from '@/shared/utils/normalizeName';
 import { useT } from '@/shared/hooks/useT';
 import { cn } from '@/shared/utils/cn';
+import { RemindersHint } from '@/features/reminders/RemindersHint';
 import { applyKey } from '@/features/expenses/hooks/useSplitEditor';
 import { countOccurrences, monthlyEquivalent, occurrenceDate } from '@/features/recurring/utils/schedule';
 import { recurringFreqOptions, recurringTypeOptions } from '@/features/recurring/utils/labels';
@@ -412,6 +413,8 @@ function RecurringPageInner() {
     />
   ));
 
+  const remindersHint = user && list.length > 0 && <RemindersHint key={user.id} uid={user.id} />;
+
   // Detected subscription-shaped merchants — suggestion only, adding opens
   // the prefilled form for explicit confirmation
   const candidatesBlock = candidates.length > 0 ? (
@@ -486,6 +489,7 @@ function RecurringPageInner() {
           </button>
         </div>
 
+        {remindersHint}
         {candidatesBlock}
 
         {loading && <div className="flex justify-center py-12"><div className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" /></div>}
@@ -530,6 +534,7 @@ function RecurringPageInner() {
             </div>
           </div>
 
+          {remindersHint}
           {candidatesBlock && <div className="mb-4">{candidatesBlock}</div>}
 
           {loading && <div className="flex justify-center py-12"><div className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" /></div>}

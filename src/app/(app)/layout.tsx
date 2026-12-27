@@ -21,8 +21,7 @@ import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import { AppShell } from '@/shared/components/AppShell';
 import { LoadingScreen } from '@/shared/components/LoadingScreen';
 import { SessionRetryScreen } from '@/features/auth/components/SessionRetryScreen';
-import { requestNotificationPermission } from '@/shared/hooks/useNotifications';
-import { useRecurringNotifications } from '@/features/recurring/hooks/useRecurringNotifications';
+import { useReminders } from '@/features/reminders/useReminders';
 import { OnboardingFlow } from '@/features/onboarding/components/OnboardingFlow';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -160,13 +159,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
   }, [user, incomeStatus, dispatch, appStore, t]);
 
-  // Request notification permission once after login
-  useEffect(() => {
-    if (user) requestNotificationPermission();
-  }, [user]);
-
-  // Fire notifications for upcoming recurring payments
-  useRecurringNotifications();
+  // Permission is asked for only by a tap (Settings, /recurring): Safari ignores anything else
+  useReminders();
 
   if (!initialized) return <LoadingScreen />;
   if (!user) return sessionLoadFailed ? <SessionRetryScreen /> : null;

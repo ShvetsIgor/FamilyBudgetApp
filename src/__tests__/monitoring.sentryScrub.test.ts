@@ -33,6 +33,12 @@ it.each(['http', 'fetch', 'xhr'])('keeps only url, method and status for %s brea
     request_body_size: 10, 'http.query': '?key=1', response: 'body' } }))
     .toEqual({ category, data: { url: 'https://api.test/a', method: 'GET', status_code: 200 } });
 });
+it('does not name the phone a reminder was sent to', () => {
+  const [data] = [{ category: 'http', data: { url: 'https://web.push.apple.com/QOdevice-token', method: 'POST', status_code: 500 } }]
+    .map((crumb) => scrubBreadcrumb(scrubBreadcrumb(crumb)).data);
+  expect(data).toEqual({ url: 'https://web.push.apple.com', method: 'POST', status_code: 500 });
+});
+
 it('strips query strings from navigation breadcrumbs', () => {
   expect(scrubBreadcrumb({ category: 'navigation', data: { from: '/a?x=1', to: '/b?y=2' } }))
     .toEqual({ category: 'navigation', data: { from: '/a', to: '/b' } });

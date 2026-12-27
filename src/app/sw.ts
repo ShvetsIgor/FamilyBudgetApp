@@ -9,6 +9,7 @@
  * — the signal `UpdateBanner` listens for to offer «Обновить».
  */
 import { defaultCache } from '@serwist/next/worker';
+import { openReminder, showReminder } from './pushEvents';
 import { cacheScreens, createScreenHandler, dropOldScreens, screenMatcher } from './offlineScreens';
 import { Serwist, type PrecacheEntry, type SerwistGlobalConfig } from 'serwist';
 
@@ -52,6 +53,10 @@ serwist.addEventListeners();
 
 self.addEventListener('install', (event) => { event.waitUntil(cacheScreens(version)); });
 self.addEventListener('activate', (event) => { event.waitUntil(dropOldScreens(version)); });
+
+// Payment reminders sent by the server while the app is closed
+self.addEventListener('push', (event) => showReminder(self, event));
+self.addEventListener('notificationclick', (event) => openReminder(self, event));
 
 /**
  * One-time migration off next-pwa.

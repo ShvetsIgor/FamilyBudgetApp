@@ -45,7 +45,8 @@ const expensesSlice = createSlice({
     },
     syncMonthExpenses(state, action: PayloadAction<MonthSync<SerializableExpense>>) {
       state.list = syncMonth(state.list, action.payload);
-      state.status = 'ready';
+      if (action.payload.partial) return;
+      if (!action.payload.otherMonth) state.status = 'ready';
       if (!state.loadedMonths.includes(action.payload.month)) state.loadedMonths.push(action.payload.month);
     },
     setMonthLoaded(state, action: PayloadAction<string>) {

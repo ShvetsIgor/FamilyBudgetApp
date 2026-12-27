@@ -47,9 +47,8 @@ describe('syncMonth', () => {
     const edited = expense('a', on(12, 1), { amount: 99, updatedAt: on(12, 2) });
     expect(run([edited, expense('new', on(12, 2))], [a, expense('deleted', on(12, 1))], ['a', 'deleted'])).toEqual(['a:99', 'new:10']);
   });
-  it('leaves other months alone, unless the list means «this month»', () => {
+  it('leaves other months alone', () => {
     const nov = [expense('nov', on(11, 5))];
     expect(run(nov, [], ['nov'])).toEqual(['nov:10']);
-    expect(syncMonth(nov, { month: '2026-12', list: [a], knownIds: ['nov'], onlyThisMonth: true })).toEqual([a]);
   });
 });

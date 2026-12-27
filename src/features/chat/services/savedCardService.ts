@@ -1,5 +1,6 @@
 import { format, isToday, isYesterday, parseISO } from 'date-fns';
 import type { Locale } from 'date-fns';
+import { formatDayMonth } from '@/shared/utils/yearlessDate';
 import { addMessage } from './messagesService';
 
 /**
@@ -13,7 +14,7 @@ export function buildEntryDateHint(
 ): string | undefined {
   const d = parseISO(dateStr);
   if (isToday(d)) return undefined;
-  return isYesterday(d) ? t('common.yesterday') : format(d, 'd MMMM', { locale });
+  return isYesterday(d) ? t('common.yesterday') : formatDayMonth(d, locale);
 }
 
 export interface SavedCardInput {

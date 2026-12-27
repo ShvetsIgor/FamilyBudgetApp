@@ -59,7 +59,10 @@ export function buildWeeklyCard(ctx: DigestContext, now: Date): WeeklyCardData {
   const { start: weekStart, end: weekEnd } = weekBounds(now, ctx.weekStart);
   // Numbered by its last day, so a Sunday that opens a week is not counted in the one before
   const weekNum = getISOWeek(weekEnd);
-  const weekRange = `${format(weekStart, 'd', { locale: getDateFnsLocale(ctx.language) })}–${format(weekEnd, 'd MMMM', { locale: getDateFnsLocale(ctx.language) })}`;
+  const locale = getDateFnsLocale(ctx.language);
+  const weekRange = weekStart.getMonth() === weekEnd.getMonth()
+    ? `${format(weekStart, 'd', { locale })}–${format(weekEnd, 'd MMMM', { locale })}`
+    : `${format(weekStart, 'd MMMM', { locale })} – ${format(weekEnd, 'd MMMM', { locale })}`;
 
   const weekStartStr = toLocalDateKey(weekStart);
   const weekEndStr = toLocalDateKey(weekEnd);

@@ -3,6 +3,7 @@
 import { useCallback, useRef, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { format, isToday, isYesterday, parseISO } from 'date-fns';
+import { formatDayMonth } from '@/shared/utils/yearlessDate';
 import { getDateFnsLocale } from '@/shared/utils/dateLocale';
 
 import { useAppSelector, useAppDispatch, useAppStore } from '@/store/store';
@@ -138,7 +139,7 @@ export default function HomePage() {
     const d = parseISO(iso);
     if (isToday(d)) return t('common.today');
     if (isYesterday(d)) return t('common.yesterday');
-    return format(d, 'd MMMM', { locale: dateFnsLocale });
+    return formatDayMonth(d, dateFnsLocale);
   }
 
   const learned = useLearnedKeywords();
@@ -281,11 +282,10 @@ export default function HomePage() {
   // Coming back to Home: the month is in the store, its totals need no waiting
   const monthKnown = useAppSelector((s) => s.expenses.loadedMonths.includes(monthStr));
 
-  // The phone's list goes back past the 1st. Last month's incomes stay here:
-  // the income screen reads the store as «this month».
+  // The phone's list goes back past the 1st. Last month's incomes stay here.
   const [previousIncomes, setPreviousIncomes] = useState<SerializableIncome[]>([]);
   const monthEntries = useAppSelector((s) => s.expenses.list.filter((e) => toLocalMonthKey(e.date) === monthStr).length)
-    + allIncomes.length;
+    + allIncomes.filter((i) => toLocalMonthKey(i.date) === monthStr).length;
   const wantsPrevious = !isDesktop && monthLoadedFor === userId && incomeReady && needsPreviousMonth(monthEntries, now);
   useEffect(() => {
     if (!userId || !wantsPrevious) return;

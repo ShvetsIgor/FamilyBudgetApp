@@ -8,8 +8,10 @@ export interface MonthSync<T extends Entry> {
   list: T[];
   /** Ids in the store when the read began */
   knownIds: string[];
-  /** The list means «this month», and a new one has begun: the old one leaves */
-  onlyThisMonth?: boolean;
+  /** Another month than the current one: whether the current one is loaded stays as it was */
+  otherMonth?: boolean;
+  /** Read from this device only: it may lack entries, so nothing is removed for being absent */
+  partial?: boolean;
 }
 
 /**
@@ -17,7 +19,7 @@ export interface MonthSync<T extends Entry> {
  * on this device while the read was running: an entry added meanwhile stays,
  * one deleted meanwhile does not come back, a newer local edit wins.
  */
-export function syncMonth<T extends Entry>(current: T[], { month, list, knownIds, onlyThisMonth }: MonthSync<T>): T[] {
+export function syncMonth<T extends Entry>(current: T[], { month, list, knownIds, partial }: MonthSync<T>): T[] {
   const known = new Set(knownIds);
   const local = new Map(current.map((entry) => [entry.id, entry]));
   const incoming = new Set(list.map((entry) => entry.id));
@@ -29,6 +31,6 @@ export function syncMonth<T extends Entry>(current: T[], { month, list, knownIds
         return mine && mine.updatedAt > entry.updatedAt ? mine : entry;
       }),
     ...current.filter((entry) => !incoming.has(entry.id)
-      && (toLocalMonthKey(entry.date) === month ? !known.has(entry.id) : !onlyThisMonth)),
+      && (partial || toLocalMonthKey(entry.date) !== month || !known.has(entry.id))),
   ];
 }

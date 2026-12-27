@@ -82,6 +82,12 @@ describe('a week that starts on Sunday', () => {
     expect(buildWeeklyCard(ctxWith(list), NOV_1).weekNum).toBe(44);
   });
 
+  it('names both months of a week that crosses the year', () => {
+    const jan2 = new Date(2027, 0, 2, 19);
+    expect(buildWeeklyCard(sunday([]), jan2).weekRange).toBe('27 December – 2 January');
+    expect(buildWeeklyCard(ctxWith([]), jan2).weekRange).toBe('28 December – 3 January');
+  });
+
   it('reaches back only as far as its own Sunday', () => {
     const nov2 = new Date(2026, 10, 2, 12); // Monday; its week began on 1 November
     expect(digestMonths(nov2, 'sunday')).toEqual(['2026-11']);

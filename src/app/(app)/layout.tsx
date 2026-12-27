@@ -8,13 +8,14 @@ import { setUser } from '@/features/auth/store/authSlice';
 import { setRecurring } from '@/features/recurring/store/recurringSlice';
 import { fetchRecurring } from '@/features/recurring/services/recurringService';
 import { setFamily, setMembers, setPendingInvite } from '@/features/family/store/familySlice';
-import { setIncome, setIncomeStatus } from '@/features/income/store/incomeSlice';
+import { setIncomeStatus, syncMonthIncome } from '@/features/income/store/incomeSlice';
 import { loadCurrentMonthIncomes } from '@/features/income/services/incomeStartupService';
 import { setBudgets } from '@/features/budget/store/budgetSlice';
 import { addNotification, hydrateNotifications } from '@/features/notifications/store/notificationsSlice';
 import { fetchBudgets } from '@/features/budget/services/budgetService';
 import { fetchFamily, fetchFamilyMembers, fetchPendingInvite } from '@/features/family/services/familyService';
 import { checkFamilyActivity } from '@/features/family/services/familyActivityService';
+import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import { AppShell } from '@/shared/components/AppShell';
 import { LoadingScreen } from '@/shared/components/LoadingScreen';
 import { SessionRetryScreen } from '@/features/auth/components/SessionRetryScreen';
@@ -140,11 +141,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // start — the chat auto budget needs month income before /income is visited.
   useEffect(() => {
     if (user && incomeStatus === 'idle') {
+      const month = toLocalMonthKey(new Date());
+      const knownIds = appStore.getState().income.list.map((item) => item.id);
       loadCurrentMonthIncomes(user.id, () => dispatch(addNotification({
         kind: 'alert', title: t('income.recurringErrorTitle'), text: t('income.recurringError'),
         createdAt: new Date().toISOString(), dedupeUnreadKind: true,
       })))
-        .then((list) => { if (appStore.getState().auth.user?.id === user.id) dispatch(setIncome(list)); })
+        // Another month may already be open on /income: only this one is replaced
+        .then((list) => { if (appStore.getState().auth.user?.id === user.id) dispatch(syncMonthIncome({ month, list, knownIds })); })
         // Not «idle»: that would load again at once, for ever. Home offers a retry.
         .catch(() => { if (appStore.getState().auth.user?.id === user.id) dispatch(setIncomeStatus('error')); });
     }

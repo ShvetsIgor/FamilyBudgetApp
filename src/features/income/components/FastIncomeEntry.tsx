@@ -6,7 +6,7 @@ import { X, Calendar, MessageSquare, ChevronRight } from 'lucide-react';
 import { format, parseISO, isToday, isYesterday } from 'date-fns';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 import { useAppSelector, useAppDispatch } from '@/store/store';
-import { prependIncome, updateIncome } from '@/features/income/store/incomeSlice';
+import { prependIncome } from '@/features/income/store/incomeSlice';
 import { addIncome, updateIncome as updateIncomeService } from '@/features/income/services/incomeService';
 import { addRecurringIncome } from '@/features/income/services/recurringIncomeService';
 import { useRecurringScope } from '@/features/income/components/RecurringScopeDialog';
@@ -104,7 +104,7 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
           cardDisplay: { language, category },
           futureTemplateId: scope.futureTemplateId,
         });
-        dispatch(updateIncome(updated));
+        dispatch(prependIncome(updated)); // it may come from a month the store does not hold
         goBack();
         return;
       }

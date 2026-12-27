@@ -1,5 +1,6 @@
 import type { Currency, Language } from '@/shared/types';
 import { toLocalDateKey } from '@/shared/utils/dateKey';
+import { withoutGuessedYear } from '@/shared/utils/yearlessDate';
 import { missingCategoryMessage } from './categoryClarification';
 import {
   buildExpenseListJsonSchema,
@@ -70,7 +71,7 @@ export interface ParseExpenseTextInput {
 
 export async function parseExpenseText(input: ParseExpenseTextInput): Promise<ParsedExpenseResult> {
   const { content, categoryIds } = await requestParse(input, 'single');
-  return sanitizeParsedResult(content, input.defaultCurrency, input.language, categoryIds);
+  return sanitizeParsedResult(content, input, categoryIds);
 }
 
 /**
@@ -87,7 +88,7 @@ export async function parseExpenseItems(input: ParseExpenseTextInput): Promise<P
     ? (raw as { expenses: unknown[] }).expenses : [raw];
   if (items.length === 0) return [fallbackClarification(input.language)];
   if (items.length > MAX_EXPENSE_ITEMS) return [tooManyItems(input.language)];
-  return items.map((item) => sanitizeParsedResult(JSON.stringify(item), input.defaultCurrency, input.language, categoryIds));
+  return items.map((item) => sanitizeParsedResult(JSON.stringify(item), input, categoryIds));
 }
 
 async function requestParse(input: ParseExpenseTextInput, mode: 'single' | 'list'): Promise<{ content: string; categoryIds: string[] }> {
@@ -169,7 +170,7 @@ function buildSystemPrompt(input: ParseExpenseTextInput, todayKey: string, mode:
     '4. categoryId: choose ONLY from the list below by its id, or null if none fits or none are available. Never invent a category id. Never force an unrelated expense into the nearest category just to save it.',
     'If the user explicitly names a category, respect that choice. If it is absent from the active list, do not substitute a different category.',
     `When no active category fits, return categoryId null, needsClarification true and a short suggestedCategoryName in ${input.language === 'ru' ? 'Russian' : 'English'}. This is only a suggestion for the user to add or activate in the app. If a category fits or the category is merely ambiguous, suggestedCategoryName must be null.`,
-    '5. date: an explicit or clearly implied YYYY-MM-DD, or null if the message gives no date (the app defaults to today itself).',
+    '5. date: an explicit or clearly implied YYYY-MM-DD, or null if the message gives no date (the app defaults to today itself). A day and month without a year mean the most recent such day (on 2 January, "30.12" is in the previous year), or the coming one if it is within 60 days.',
     '6. confidence: your own 0–1 confidence that this can be safely recorded as-is.',
     '7. If the amount is missing or the message is too ambiguous to safely create an expense, set needsClarification true.',
     mode === 'list'
@@ -195,8 +196,7 @@ function buildSystemPrompt(input: ParseExpenseTextInput, todayKey: string, mode:
  */
 function sanitizeParsedResult(
   rawContent: string,
-  defaultCurrency: Currency,
-  language: Language,
+  { text, defaultCurrency, language, todayKey = toLocalDateKey(new Date()) }: ParseExpenseTextInput,
   allowedCategoryIds: readonly string[],
 ): ParsedExpenseResult {
   let raw: unknown;
@@ -238,10 +238,11 @@ function sanitizeParsedResult(
     : null;
   // Conflicting suggestion + ID is a refusal, never permission to silently save.
   const categoryId = !suggestedCategoryName && rawCategoryId && allowedCategoryIds.includes(rawCategoryId) ? rawCategoryId : null;
-  const date = typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : null;
+  const date = typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date)
+    ? withoutGuessedYear(r.date, text, todayKey) : null;
   // Only an explicit null means no date was mentioned. Preserve a malformed
   // or missing field as a refusal, so validation cannot default it to today.
-  const invalidDate = r.date !== null && date === null;
+  const invalidDate = r.date !== null && date === null; // also a 29 February that never was
   const confidence = typeof r.confidence === 'number' && Number.isFinite(r.confidence)
     ? Math.min(1, Math.max(0, r.confidence))
     : 0;

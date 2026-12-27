@@ -1,3 +1,4 @@
+import { READ, type ReadSource } from '@/shared/services/readSource';
 import {
   collection,
   doc,
@@ -5,6 +6,7 @@ import {
   getDoc,
   query,
   orderBy,
+  limit,
   where,
   updateDoc,
   setDoc,
@@ -56,12 +58,21 @@ function toSerializable(id: string, data: Record<string, unknown>): Serializable
   };
 }
 
-export async function fetchMonthIncome(userId: string, month: string, fromServer = false): Promise<SerializableIncome[]> {
+/** The latest month holding an entry dated after the current month, or null. */
+export async function fetchLastIncomeMonth(userId: string, currentMonth: string): Promise<string | null> {
+  const [year, m] = currentMonth.split('-').map(Number);
+  const snap = await getDocs(
+    query(incCol(userId), where('date', '>=', Timestamp.fromDate(new Date(year, m, 1))), orderBy('date', 'desc'), limit(1)),
+  );
+  return snap.docs[0] ? toLocalMonthKey(toSerializable(snap.docs[0].id, snap.docs[0].data()).date) : null;
+}
+
+export async function fetchMonthIncome(userId: string, month: string, source: ReadSource = 'any'): Promise<SerializableIncome[]> {
   const [year, m] = month.split('-').map(Number);
   const from = Timestamp.fromDate(new Date(year, m - 1, 1));
   const to = Timestamp.fromDate(new Date(year, m, 1));
 
-  const snap = await (fromServer ? getDocsFromServer : getDocs)(
+  const snap = await READ[source](
     query(incCol(userId), where('date', '>=', from), where('date', '<', to), orderBy('date', 'desc'))
   );
   return snap.docs.map((d) => toSerializable(d.id, d.data()));

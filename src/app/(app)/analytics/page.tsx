@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { BarChart2 } from 'lucide-react';
 import { useAppSelector } from '@/store/store';
 import { useT } from '@/shared/hooks/useT';
+import { toLocalDateKey } from '@/shared/utils/dateKey';
+import { useClock } from '@/shared/hooks/useClock';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 import { formatAmount } from '@/shared/utils/currency';
 import { formatCurrencyTotals } from '@/shared/utils/currencyTotals';
@@ -75,7 +77,9 @@ export default function ReportsPage() {
   const [result, setResult] = useState<{ key: string; data: ReportData | null } | null>(null);
 
   const isFamilyView = viewMode === 'family' && familyAvailable;
-  const requestKey = [userId, range, currency, weekStart, recurringOnly, reload].join('|');
+  // Left open over midnight, «this month» has to become the new one
+  const today = toLocalDateKey(new Date(useClock()));
+  const requestKey = [today, userId, range, currency, weekStart, recurringOnly, reload].join('|');
 
   useEffect(() => {
     if (!userId || isFamilyView) return;
@@ -86,7 +90,7 @@ export default function ReportsPage() {
     return () => { cancelled = true; };
   }, [userId, range, currency, weekStart, recurringOnly, isFamilyView, requestKey]);
 
-  const familyMonthKeys = useMemo(() => reportMonthKeys(range, new Date()), [range]);
+  const familyMonthKeys = useMemo(() => reportMonthKeys(range, parseISO(today)), [range, today]);
 
   const controls = (
     <>

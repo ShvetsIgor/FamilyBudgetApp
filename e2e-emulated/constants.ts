@@ -30,3 +30,6 @@ export const IVY = { email: 'ivy@e2e.test', name: 'Ivy' };
 export const JUDY = { email: 'judy@e2e.test', name: 'Judy' };
 /** One purchase today and nothing else: Home, questions and the return to the app. */
 export const KIM = { email: 'kim@e2e.test', name: 'Kim' };
+/** One purchase and one income on 30 December; the new-year spec opens the app on 2 January. */
+export const LEO = { email: 'leo@e2e.test', name: 'Leo' };
+export const LEO_DECEMBER = new Date(new Date().getFullYear(), 11, 30, 12);

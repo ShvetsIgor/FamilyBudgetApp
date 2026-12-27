@@ -1,4 +1,5 @@
 import { format, parseISO } from 'date-fns';
+import { formatDayMonth } from '@/shared/utils/yearlessDate';
 import { toLocalDateKey } from '@/shared/utils/dateKey';
 import { getDateFnsLocale } from '@/shared/utils/dateLocale';
 import { addExpense } from '@/features/expenses/services/expensesService';
@@ -182,7 +183,7 @@ export async function respondToUserMessage(
     const todayStr = toLocalDateKey(_now);
     const isToday = (parsed.date ?? todayStr) === todayStr;
     const dateHint = !isToday && parsed.date
-      ? format(parseISO(parsed.date), 'd MMMM', { locale: getDateFnsLocale(ctx.language) })
+      ? formatDayMonth(parseISO(parsed.date), getDateFnsLocale(ctx.language))
       : undefined;
 
     return {
@@ -258,7 +259,7 @@ export async function respondToUserMessage(
     const folderName = folder ? (getPresetDisplayName(folder.id, ctx.language) ?? folder.name) : null;
     const todayStr = toLocalDateKey(new Date());
     const dateHint = parsed.date && parsed.date !== todayStr
-      ? format(parseISO(parsed.date), 'd MMMM', { locale: getDateFnsLocale(ctx.language) })
+      ? formatDayMonth(parseISO(parsed.date), getDateFnsLocale(ctx.language))
       : undefined;
     const hint = saved.id === 'unsorted'
       ? makeT(ctx.language)('chat.clarify.deferHint')

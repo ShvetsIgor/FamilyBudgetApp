@@ -1,6 +1,6 @@
 import type { Currency, SerializableExpense, SerializableIncome } from '@/shared/types';
 import { groupByCurrency, type CurrencyTotal } from '@/shared/utils/currencyTotals';
-import { toLocalDateKey } from '@/shared/utils/dateKey';
+import { toLocalDateKey, toLocalMonthKey } from '@/shared/utils/dateKey';
 
 export type RecentEntry =
   | { kind: 'expense'; entry: SerializableExpense }
@@ -28,10 +28,13 @@ export function recentDays(
 ): RecentDay[] {
   const today = toLocalDateKey(now);
   const yesterday = toLocalDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12));
+  // Months opened on other screens stay in the store; only these two are complete here
+  const oldest = toLocalMonthKey(new Date(now.getFullYear(), now.getMonth() - 1, 15));
   const byDay = new Map<string, RecentEntry[]>();
   const add = (item: RecentEntry) => {
     const day = toLocalDateKey(item.entry.date);
     if (day > today) return; // dated ahead: it belongs to its own day
+    if (day.slice(0, 7) < oldest) return;
     byDay.set(day, [...(byDay.get(day) ?? []), item]);
   };
   expenses.forEach((entry) => add({ kind: 'expense', entry }));

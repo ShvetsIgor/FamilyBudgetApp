@@ -1,22 +1,28 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { format, parseISO, isToday, isYesterday } from 'date-fns';
 import type { Locale } from 'date-fns';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
-import { useAppSelector, useAppDispatch } from '@/store/store';
-import { prependIncome, removeIncome, updateIncome as updateIncomeAction } from '@/features/income/store/incomeSlice';
-import { fetchMonthIncome, addIncome, updateIncome, deleteIncome } from '@/features/income/services/incomeService';
+import { useAppSelector, useAppDispatch, useAppStore } from '@/store/store';
+import { prependIncome, removeIncome, setIncomeStatus, syncMonthIncome } from '@/features/income/store/incomeSlice';
+import { fetchLastIncomeMonth, fetchMonthIncome, addIncome, updateIncome, deleteIncome } from '@/features/income/services/incomeService';
 import { IncomeCard } from '@/features/income/components/IncomeCard';
 import { RecurringIncomeSection } from '@/features/income/components/RecurringIncomeRepeat';
 import { useRecurringScope } from '@/features/income/components/RecurringScopeDialog';
 import { IncomeForm } from '@/features/income/components/IncomeForm';
 import { formatAmount } from '@/shared/utils/currency';
 import { cn } from '@/shared/utils/cn';
+import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import type { SerializableIncome } from '@/shared/types';
 import type { AddIncomeInput } from '@/features/income/services/incomeService';
 import { useT } from '@/shared/hooks/useT';
+import { MonthBar } from '@/shared/components/MonthBar';
+import type { ReadSource } from '@/shared/services/readSource';
+import { useMonthLoad } from '@/shared/hooks/useMonthLoad';
+import { MonthLoadFailed } from '@/shared/components/MonthLoadFailed';
+import { useLastEntryMonth } from '@/shared/hooks/useLastEntryMonth';
 import { buildMemberColorMap } from '@/features/family/utils/memberColors';
 import { FamilyLoadNotice } from '@/features/family/components/FamilyLoadNotice';
 import { fetchFamilyMonthIncomes, type FamilyIncome, type FamilyIncomeData } from '@/features/family/services/familyBudgetService';
@@ -40,19 +46,6 @@ function dayLabel(dateStr: string, t: ReturnType<typeof useT>, locale: Locale): 
   return format(d, 'EEEE, d MMMM', { locale });
 }
 
-function getYearMonths(): string[] {
-  const now = new Date();
-  const currentMonth = format(now, 'yyyy-MM');
-  const months: string[] = [];
-  for (let m = 0; m <= 11; m++) {
-    const d = new Date(now.getFullYear(), m, 1);
-    const key = format(d, 'yyyy-MM');
-    months.push(key);
-    if (key === currentMonth) break;
-  }
-  return months;
-}
-
 export default function IncomePage() {
   const dispatch = useAppDispatch();
   const router = useRouter();
@@ -61,15 +54,12 @@ export default function IncomePage() {
   const user = useAppSelector((s) => s.auth.user);
   const currency = useAppSelector((s) => s.ui.currency);
   const language = useAppSelector((s) => s.ui.language);
-  const { list: reduxIncomes } = useAppSelector((s) => s.income);
+  const { list: reduxIncomes, status: incomeStatus } = useAppSelector((s) => s.income);
 
   const currentMonth = format(new Date(), 'yyyy-MM');
-  const yearMonths = getYearMonths();
 
   const [editingIncome, setEditingIncome] = useState<SerializableIncome | null>(null);
-  const [loading, setLoading] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
-  const [localIncomes, setLocalIncomes] = useState<SerializableIncome[] | null>(null);
   const incomeCategories = useAppSelector((st) => st.categories.income);
   const family = useAppSelector((st) => st.family.family);
   const members = useAppSelector((st) => st.family.members);
@@ -85,45 +75,44 @@ export default function IncomePage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the fetch starts here; this app has no server loader, everything comes from Firestore on the client
     if (!isFamilyView || !user) { setFamilyData(null); return; }
+    let cancelled = false; // a slower reply for the month before must not land here
     setFamilyLoading(true);
     setFamilyFailed(false);
     fetchFamilyMonthIncomes(members, selectedMonth, user.id, incomeCategories)
-      .then(setFamilyData)
+      .then((data) => { if (!cancelled) setFamilyData(data); })
       .catch(() => {
+        if (cancelled) return;
         setFamilyData({ incomes: [], categoryMeta: {}, failedMemberIds: [] });
         setFamilyFailed(true);
       })
-      .finally(() => setFamilyLoading(false));
+      .finally(() => { if (!cancelled) setFamilyLoading(false); });
+    return () => { cancelled = true; };
   }, [isFamilyView, user, members, selectedMonth, incomeCategories, familyReload]);
   const { askScope, scopeDialog } = useRecurringScope();
   const [templatesVersion, setTemplatesVersion] = useState(0);
-  const monthBarRef = useRef<HTMLDivElement>(null);
 
   const isCurrentMonth = selectedMonth === currentMonth;
-  const incomes = isCurrentMonth ? reduxIncomes : (localIncomes ?? []);
+  const incomes = reduxIncomes.filter((item) => toLocalMonthKey(item.date) === selectedMonth);
+  const appStore = useAppStore();
+  const loadMonth = useCallback(async (uid: string, month: string, source: ReadSource) => {
+    const knownIds = appStore.getState().income.list.map((item) => item.id);
+    const list = await fetchMonthIncome(uid, month, source);
+    if (appStore.getState().auth.user?.id === uid) dispatch(syncMonthIncome({
+      month, list, knownIds, otherMonth: true, partial: source === 'cache',
+    }));
+  }, [appStore, dispatch]);
+  const other = useMonthLoad(user?.id, isCurrentMonth ? null : selectedMonth, loadMonth);
+  // The app shell loads the current month; «idle» asks it to try again
+  const loading = isCurrentMonth ? incomeStatus === 'idle' : other.loading;
+  const failed = isCurrentMonth ? incomeStatus === 'error' : other.failed;
+  const retry = () => { if (isCurrentMonth) dispatch(setIncomeStatus('idle')); else other.retry(); };
+  const lastMonth = useLastEntryMonth(user?.id, currentMonth, reduxIncomes, fetchLastIncomeMonth);
   // Adding moved to the /income/new route; this panel is edit-only now.
   const formOpen = !!editingIncome;
 
   // Current-month incomes (incl. due recurring generation) are loaded once on
   // app start by the (app) layout via loadCurrentMonthIncomes — no local fetch
   // here, a second concurrent run would duplicate recurring occurrences.
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the fetch starts here; this app has no server loader, everything comes from Firestore on the client
-    if (isCurrentMonth) { setLocalIncomes(null); return; }
-    if (!user) return;
-    setLoading(true);
-    fetchMonthIncome(user.id, selectedMonth)
-      .then(setLocalIncomes)
-      .finally(() => setLoading(false));
-  }, [selectedMonth, isCurrentMonth, user]);
-
-  useEffect(() => {
-    const bar = monthBarRef.current;
-    if (!bar) return;
-    const chip = bar.querySelector(`[data-month="${selectedMonth}"]`) as HTMLElement | null;
-    if (chip) chip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-  }, [selectedMonth]);
 
   async function handleAdd(data: Omit<AddIncomeInput, 'userId'>) {
     if (!user) return;
@@ -143,9 +132,8 @@ export default function IncomePage() {
       cardDisplay: { language, category: incomeCategories.find((c) => c.id === data.categoryId) },
       futureTemplateId: scope.futureTemplateId,
     });
-    dispatch(updateIncomeAction(updated));
-    // A past month is held here, not in the store
-    setLocalIncomes((list) => list?.map((item) => (item.id === updated.id ? updated : item)) ?? null);
+    // Not only «update»: moved from another month, it may be new to the store
+    dispatch(prependIncome(updated));
     if (scope.futureTemplateId) setTemplatesVersion((n) => n + 1);
     setEditingIncome(null);
   }
@@ -154,14 +142,13 @@ export default function IncomePage() {
     if (!user || !confirm(t(income.tags.includes('recurring') ? 'income.confirmDeleteRecurring' : 'income.confirmDelete'))) return;
     await deleteIncome(user.id, income);
     dispatch(removeIncome(income.id));
-    setLocalIncomes((list) => list?.filter((item) => item.id !== income.id) ?? null);
   }
 
   const familyIncomes = familyData?.incomes ?? [];
   const familyTotals = groupByCurrency(familyIncomes);
   const personalTotals = groupByCurrency(incomes);
   const visibleTotals = isFamilyView ? familyTotals : personalTotals;
-  const groups = groupByDate(incomes);
+  const groups = groupByDate(incomes).sort(([a], [b]) => b.localeCompare(a));
 
   const formPanel = (
     <IncomeForm
@@ -207,40 +194,19 @@ export default function IncomePage() {
           </div>
         )}
 
-        {/* Month bar */}
-        <div
-          ref={monthBarRef}
-          className="flex gap-1.5 overflow-x-auto px-4 pt-3 pb-2 scrollbar-none [-webkit-overflow-scrolling:touch] lg:px-0"
-          style={{ background: 'hsl(var(--card))' }}
-        >
-          {yearMonths.map((m) => {
-            const sel = m === selectedMonth;
-            const label = format(parseISO(m + '-01'), 'LLL', { locale: dfLocale });
-            return (
-              <button
-                key={m}
-                data-month={m}
-                onClick={() => setSelectedMonth(m)}
-                className={cn(
-                  'min-h-11 shrink-0 rounded-full px-3.5 text-sm font-bold capitalize transition-colors',
-                  sel ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-muted text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
+        <MonthBar currentMonth={currentMonth} lastMonth={lastMonth} selected={selectedMonth} onSelect={setSelectedMonth} />
+
+        {!isFamilyView && failed && <MonthLoadFailed partial={incomes.length > 0} onRetry={retry} />}
 
         {/* Loading */}
-        {(loading || familyLoading) && (
+        {(isFamilyView ? familyLoading : loading) && (
           <div className="flex justify-center py-16">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" />
           </div>
         )}
 
         {/* Empty state */}
-        {!isFamilyView && !loading && incomes.length === 0 && (
+        {!isFamilyView && !loading && !failed && incomes.length === 0 && (
           <div className="flex flex-col items-center py-16 px-8 text-center">
             <p className="text-4xl mb-3">💰</p>
             <p className="font-medium">{t('income.noIncome')}</p>

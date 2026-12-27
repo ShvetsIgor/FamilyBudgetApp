@@ -29,7 +29,11 @@ export function RPGoals() {
   }, [userId, status, dispatch, appStore]);
 
   const activeGoals = goals
-    .filter((g) => !g.deadline || differenceInCalendarDays(parseISO(g.deadline), new Date()) >= 0)
+    .map((goal) => ({ goal, overdue: !!goal.deadline && differenceInCalendarDays(parseISO(goal.deadline), new Date()) < 0 }))
+    // A goal past its date is still a goal until it is reached
+    .filter(({ goal, overdue }) => !overdue || goal.currentAmount < goal.targetAmount)
+    .sort((a, b) => Number(a.overdue) - Number(b.overdue))
+    .map(({ goal }) => goal)
     .slice(0, 3);
 
   if (activeGoals.length === 0) {

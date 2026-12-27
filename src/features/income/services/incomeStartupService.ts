@@ -39,5 +39,5 @@ export async function loadCurrentMonthIncomes(userId: string, onRecurringError: 
       }
     } catch (error) { onRecurringError(error); }
   }
-  return fetchMonthIncome(userId, toLocalMonthKey(new Date()), fromServer);
+  return fetchMonthIncome(userId, toLocalMonthKey(new Date()), fromServer ? 'server' : 'any');
 }

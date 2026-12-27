@@ -80,7 +80,15 @@ export function sanitizeReceipt(
 
   const today = dayNumber(todayKey);
   const day = typeof r.date === 'string' ? dayNumber(r.date) : null;
-  const date = day !== null && today !== null && day <= today && today - day <= MAX_AGE_DAYS ? (r.date as string) : todayKey;
+  const age = day !== null && today !== null ? today - day : null;
+  let date = age !== null && age >= 0 && age <= MAX_AGE_DAYS ? (r.date as string) : todayKey;
+  if (age !== null && age < 0) {
+    // Early in January a receipt without a year is completed with the new one;
+    // any other future date is a misread one, and today is the better guess
+    const yearBefore = `${Number((r.date as string).slice(0, 4)) - 1}${(r.date as string).slice(4)}`;
+    const number = dayNumber(yearBefore);
+    if (number !== null && today! >= number && today! - number <= 60) date = yearBefore;
+  }
 
   const items = (Array.isArray(r.items) ? r.items : []).slice(0, MAX_ITEMS).flatMap((item) => {
     if (!item || typeof item !== 'object') return [];

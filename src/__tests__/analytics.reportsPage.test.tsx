@@ -50,6 +50,17 @@ describe('reports', () => {
     await act(async () => { first(report()); });
     expect(screen.getByTestId('report-spent')).toHaveTextContent('600');
   });
+  it('left open over midnight, this month becomes the new one', async () => {
+    vi.setSystemTime(new Date(2026, 11, 31, 23, 59));
+    load.mockResolvedValue(report());
+    show(<ReportsPage />);
+    await screen.findByTestId('report-spent');
+    vi.setSystemTime(new Date(2027, 0, 1, 9));
+    load.mockResolvedValue(report({ months: [month('2027-01', 15)], previous: null }));
+    fireEvent(document, new Event('visibilitychange'));
+    await waitFor(() => expect(screen.getByTestId('report-spent')).toHaveTextContent('15'));
+    expect(load.mock.lastCall![0].now.getFullYear()).toBe(2027);
+  });
   it('says a load failed and recovers on retry', async () => {
     load.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(report());
     show(<ReportsPage />);

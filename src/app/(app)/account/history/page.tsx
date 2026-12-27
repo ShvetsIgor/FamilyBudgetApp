@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { format, isToday, isYesterday, parseISO } from 'date-fns';
+import { formatDayMonth } from '@/shared/utils/yearlessDate';
 import { useAppSelector } from '@/store/store';
 import { useT } from '@/shared/hooks/useT';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
@@ -34,7 +35,7 @@ export default function ChatHistoryPage() {
 
   function dayLabel(day: string) {
     const date = parseISO(day);
-    return isToday(date) ? t('common.today') : isYesterday(date) ? t('common.yesterday') : format(date, 'd MMMM', { locale });
+    return isToday(date) ? t('common.today') : isYesterday(date) ? t('common.yesterday') : formatDayMonth(date, locale);
   }
 
   if (days.length === 0) {

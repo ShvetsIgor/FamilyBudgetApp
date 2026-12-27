@@ -29,7 +29,7 @@ const incomeSlice = createSlice({
     },
     syncMonthIncome(state, action: PayloadAction<MonthSync<SerializableIncome>>) {
       state.list = syncMonth(state.list, action.payload);
-      state.status = 'ready';
+      if (!action.payload.otherMonth && !action.payload.partial) state.status = 'ready';
     },
     setIncomeStatus(state, action: PayloadAction<IncomeState['status']>) {
       state.status = action.payload;

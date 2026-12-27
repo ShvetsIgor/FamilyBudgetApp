@@ -678,6 +678,7 @@
     "allJson": "Download all data (JSON)"
   },
   "common": {
+    "earlier": "Earlier",
     "error": "Something went wrong",
     "cancel": "Cancel",
     "delete": "Delete",
@@ -700,6 +701,7 @@
     "goHome": "Go home",
     "entryNotFound": "Entry not found",
     "retry": "Retry",
+    "monthPartial": "Couldn’t refresh this month. Some entries may be missing.",
     "familyLoadPartial": "Couldn’t load data for {names}. Totals are incomplete.",
     "familyLoadFailed": "Couldn’t load family data.",
     "loading": "Loading…"

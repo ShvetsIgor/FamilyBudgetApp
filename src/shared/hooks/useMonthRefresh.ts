@@ -41,22 +41,21 @@ export function useMonthRefresh() {
     const month = toLocalMonthKey(now);
     const today = toLocalDateKey(now);
     const newDay = dayRef.current !== today;
-    const onlyThisMonth = !dayRef.current.startsWith(month);
     let bookingFailed = false;
     const current = () => appStore.getState().auth.user?.id === userId;
     const expenseIds = state.expenses.list.map((entry) => entry.id);
     const incomeIds = state.income.list.map((entry) => entry.id);
     await Promise.all([
       // From the server: a cached answer may lack entries, and they would vanish
-      fetchMonthExpenses(userId, month, true)
+      fetchMonthExpenses(userId, month, 'server')
         .then((list) => { if (current()) dispatch(syncMonthExpenses({ month, list, knownIds: expenseIds })); }),
       (newDay
         // A monthly salary may be due today
         ? loadCurrentMonthIncomes(userId, () => { bookingFailed = true; }, true)
-        : fetchMonthIncome(userId, month, true))
+        : fetchMonthIncome(userId, month, 'server'))
         .then((list) => {
           if (!current()) return;
-          dispatch(syncMonthIncome({ month, list, knownIds: incomeIds, onlyThisMonth }));
+          dispatch(syncMonthIncome({ month, list, knownIds: incomeIds }));
           // Not booked for lack of a connection: the next return tries again
           if (!bookingFailed) dayRef.current = today;
         }),
@@ -68,10 +67,19 @@ export function useMonthRefresh() {
       if (document.visibilityState === 'visible' && Date.now() - lastRef.current > MIN_INTERVAL_MS) void refresh();
     };
     const onOnline = () => void refresh();
+    // Left open over midnight: a new day may bring a salary, or a new month
+    let triedDay = dayRef.current;
+    const timer = setInterval(() => {
+      const today = toLocalDateKey(new Date());
+      if (document.visibilityState !== 'visible' || today === triedDay) return;
+      triedDay = today;
+      if (dayRef.current !== today) void refresh();
+    }, 30_000);
     document.addEventListener('visibilitychange', onReturn);
     window.addEventListener('pageshow', onReturn);
     window.addEventListener('online', onOnline);
     return () => {
+      clearInterval(timer);
       document.removeEventListener('visibilitychange', onReturn);
       window.removeEventListener('pageshow', onReturn);
       window.removeEventListener('online', onOnline);

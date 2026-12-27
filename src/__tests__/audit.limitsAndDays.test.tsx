@@ -34,6 +34,7 @@ import { setCategories } from '@/features/categories/store/categoriesSlice';
 import { setExpenses } from '@/features/expenses/store/expensesSlice';
 import { setBudgets } from '@/features/budget/store/budgetSlice';
 import { setRecurring } from '@/features/recurring/store/recurringSlice';
+import { setGoals } from '@/features/savings/store/savingsSlice';
 import { setCurrency } from '@/features/ui/store/uiSlice';
 import { RPEnvelopes } from '@/features/chat/desktop/widgets/RPEnvelopes';
 import { RPBills } from '@/features/chat/desktop/widgets/RPBills';
@@ -154,6 +155,17 @@ describe('RPGoals', () => {
     await waitFor(() => expect(screen.getByText('Trip')).toBeTruthy());
     expect(screen.getByText(/\$25/)).toBeTruthy();
     expect(fetchGoals).toHaveBeenCalledWith('u1');
+  });
+
+  it('keeps an unfinished goal after its date, a reached one leaves', () => {
+    const past = dayFromNow(-1).slice(0, 10);
+    store.dispatch(setGoals([
+      { id: 'g1', name: 'Holiday', currency: 'USD', targetAmount: 100, currentAmount: 70, userId: 'u1', deadline: past } as SavingsGoal,
+      { id: 'g2', name: 'Reached', currency: 'USD', targetAmount: 100, currentAmount: 100, userId: 'u1', deadline: past } as SavingsGoal,
+    ]));
+    inStore(<RPGoals />);
+    expect(screen.getByText('Holiday')).toBeTruthy();
+    expect(screen.queryByText('Reached')).toBeNull();
   });
 });
 

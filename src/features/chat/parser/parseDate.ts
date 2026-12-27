@@ -1,3 +1,5 @@
+import { yearlessDateKey } from '@/shared/utils/yearlessDate';
+
 const MONTHS: Record<string, number> = {
   'январь': 1, 'января': 1,
   'февраль': 2, 'февраля': 2,
@@ -13,8 +15,8 @@ const MONTHS: Record<string, number> = {
   'декабрь': 12, 'декабря': 12,
 };
 
-const MONTH_PATTERN = Object.keys(MONTHS).join('|');
-const DATE_RE = new RegExp(`(\\d{1,2})\\s+(${MONTH_PATTERN})(?:\\s+(\\d{4}))?`, 'i');
+const MONTH_PATTERN = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join('|');
+const DATE_RE = new RegExp(`(\\d{1,2})\\s+(${MONTH_PATTERN})(?:\\s+(20\\d{2})(?!\\d|[.,]\\d))?`, 'i');
 
 export interface ExtractedDate {
   /** ISO date string YYYY-MM-DD */
@@ -47,8 +49,21 @@ function addMonthsISO(months: number): string {
   return localDateISO(d);
 }
 
+/** NaN when there is no such day. */
+function yearOf(month: number, day: number): number {
+  return Number(yearlessDateKey(month, day, localDateISO(new Date()))?.slice(0, 4) ?? NaN);
+}
+
 export function extractDate(text: string): ExtractedDate | null {
   const t = text.toLowerCase();
+
+  // "позавчера" / "послезавтра" contain "вчера" / "завтра", so they come first
+  if (t.includes('позавчера')) {
+    return { date: addDaysISO(-2), label: 'позавчера', rest: text.replace(/позавчера/i, '').trim() };
+  }
+  if (t.includes('послезавтра')) {
+    return { date: addDaysISO(2), label: 'послезавтра', rest: text.replace(/послезавтра/i, '').trim() };
+  }
 
   // "вчера"
   if (t.includes('вчера')) {
@@ -63,11 +78,6 @@ export function extractDate(text: string): ExtractedDate | null {
   // "завтра"
   if (t.includes('завтра')) {
     return { date: addDaysISO(1), label: 'завтра', rest: text.replace(/завтра/i, '').trim() };
-  }
-
-  // "послезавтра"
-  if (t.includes('послезавтра')) {
-    return { date: addDaysISO(2), label: 'послезавтра', rest: text.replace(/послезавтра/i, '').trim() };
   }
 
   // "через N дней / N недель / N месяцев"
@@ -99,11 +109,15 @@ export function extractDate(text: string): ExtractedDate | null {
   // "9 мая [2025]"
   const m = t.match(DATE_RE);
   if (m) {
+    // «зарплата 1 августа 2000»: the only number left is the amount, not a year
+    if (m[3] && !/\d/.test(t.replace(m[0], ''))) {
+      m[0] = m[0].slice(0, -m[3].length).trimEnd();
+      m[3] = '';
+    }
     const day = parseInt(m[1], 10);
     const month = MONTHS[m[2]];
-    const year = m[3] ? parseInt(m[3], 10) : new Date().getFullYear();
-
     if (!month || day < 1 || day > 31) return null;
+    const year = m[3] ? parseInt(m[3], 10) : yearOf(month, day);
 
     const testDate = new Date(year, month - 1, day);
     if (isNaN(testDate.getTime()) || testDate.getMonth() !== month - 1) return null;
@@ -119,10 +133,9 @@ export function extractDate(text: string): ExtractedDate | null {
   if (n) {
     const day = parseInt(n[1], 10);
     const month = parseInt(n[2], 10);
-    let year = n[3] ? parseInt(n[3], 10) : new Date().getFullYear();
-    if (year < 100) year += 2000;
-
     if (day < 1 || day > 31 || month < 1 || month > 12) return null;
+    let year = n[3] ? parseInt(n[3], 10) : yearOf(month, day);
+    if (year < 100) year += 2000;
 
     const testDate = new Date(year, month - 1, day);
     if (isNaN(testDate.getTime()) || testDate.getMonth() !== month - 1) return null;

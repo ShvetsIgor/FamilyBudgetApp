@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation';
 import { format, parseISO, isToday, isYesterday } from 'date-fns';
 import type { Locale } from 'date-fns';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
-import { useAppSelector, useAppDispatch } from '@/store/store';
-import { mergeExpenses, removeExpense, prependExpense } from '@/features/expenses/store/expensesSlice';
-import { fetchMonthExpenses, deleteExpense, restoreExpense, backfillPrivateCategoryExpenses, type ExpenseDeletion } from '@/features/expenses/services/expensesService';
+import { useAppSelector, useAppDispatch, useAppStore } from '@/store/store';
+import { mergeExpenses, removeExpense, prependExpense, syncMonthExpenses } from '@/features/expenses/store/expensesSlice';
+import { fetchLastExpenseMonth, fetchMonthExpenses, deleteExpense, restoreExpense, backfillPrivateCategoryExpenses, type ExpenseDeletion } from '@/features/expenses/services/expensesService';
 import { updateRecurringItem } from '@/features/recurring/store/recurringSlice';
 import { ExpenseCard } from '@/features/expenses/components/ExpenseCard';
 import { UpcomingBills } from '@/features/recurring/components/UpcomingBills';
@@ -19,6 +19,11 @@ import { fetchGoals } from '@/features/savings/services/savingsService';
 import { setGoals } from '@/features/savings/store/savingsSlice';
 import { setExpensesSearch } from '@/features/ui/store/uiSlice';
 import { useT } from '@/shared/hooks/useT';
+import { MonthBar } from '@/shared/components/MonthBar';
+import type { ReadSource } from '@/shared/services/readSource';
+import { useMonthLoad } from '@/shared/hooks/useMonthLoad';
+import { MonthLoadFailed } from '@/shared/components/MonthLoadFailed';
+import { useLastEntryMonth } from '@/shared/hooks/useLastEntryMonth';
 import { Search } from 'lucide-react';
 import { getEffectiveBudget } from '@/features/budget/utils/effectiveBudget';
 import { buildMemberColorMap } from '@/features/family/utils/memberColors';
@@ -48,20 +53,6 @@ function dateLabel(dateStr: string, t: (key: string) => string, locale: Locale):
   return format(d, 'EEEE, d MMMM', { locale });
 }
 
-// Generate months from Jan of current year up to (and including) current month
-function getYearMonths(): string[] {
-  const now = new Date();
-  const currentMonth = format(now, 'yyyy-MM');
-  const months: string[] = [];
-  for (let m = 0; m <= 11; m++) {
-    const d = new Date(now.getFullYear(), m, 1);
-    const key = format(d, 'yyyy-MM');
-    months.push(key);
-    if (key === currentMonth) break;
-  }
-  return months;
-}
-
 export default function ExpensesPage() {
   const dispatch = useAppDispatch();
   const router = useRouter();
@@ -73,14 +64,10 @@ export default function ExpensesPage() {
   const language = useAppSelector((s) => s.ui.language);
 
   const currentMonth = format(new Date(), 'yyyy-MM');
-  const yearMonths = getYearMonths();
 
-  const [loading, setLoading] = useState(false);
   const search = useAppSelector((s) => s.ui.expensesSearch);
   const [filterCatId, setFilterCatId] = useState('');
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
-  const [localExpenses, setLocalExpenses] = useState<SerializableExpense[] | null>(null);
-  const monthBarRef = useRef<HTMLDivElement>(null);
   const t = useT();
   const dfLocale = useDateFnsLocale();
   const family = useAppSelector((st) => st.family.family);
@@ -120,23 +107,30 @@ export default function ExpensesPage() {
   }, []);
 
   const isCurrentMonth = selectedMonth === currentMonth;
+  const userId = user?.id;
+  const appStore = useAppStore();
+  // Other months live in the store too, so an entry added, corrected or
+  // deleted meanwhile shows in the open list at once
+  const loadMonth = useCallback(async (uid: string, month: string, source: ReadSource) => {
+    const knownIds = appStore.getState().expenses.list.map((e) => e.id);
+    const list = await fetchMonthExpenses(uid, month, source);
+    if (appStore.getState().auth.user?.id === uid) dispatch(syncMonthExpenses({
+      month, list, knownIds, otherMonth: month !== currentMonth, partial: source === 'cache',
+    }));
+  }, [appStore, dispatch, currentMonth]);
+  const { loading, failed, retry } = useMonthLoad(
+    userId, isCurrentMonth && expStatus === 'ready' ? null : selectedMonth, loadMonth,
+  );
+  const lastMonth = useLastEntryMonth(userId, currentMonth, reduxExpenses, fetchLastExpenseMonth);
   // The Redux list is a shared cache, not «this month»: other screens merge
   // several months into it (/recurring pulls four for subscription detection),
   // and `mergeExpenses` flips status to 'ready' so the guard below stops
   // refetching. Without this filter the header total, the day groups and the
   // budget bar would all silently span every month that happens to be loaded.
   const expenses = useMemo(
-    () => (isCurrentMonth ? reduxExpenses : (localExpenses ?? []))
-      .filter((e) => toLocalMonthKey(e.date) === selectedMonth),
-    [isCurrentMonth, reduxExpenses, localExpenses, selectedMonth],
+    () => reduxExpenses.filter((e) => toLocalMonthKey(e.date) === selectedMonth),
+    [reduxExpenses, selectedMonth],
   );
-
-  const loadCurrentExpenses = useCallback(async () => {
-    if (!user || expStatus !== 'idle') return;
-    dispatch(mergeExpenses(await fetchMonthExpenses(user.id, currentMonth)));
-  }, [user, currentMonth, expStatus, dispatch]);
-
-  useEffect(() => { loadCurrentExpenses(); }, [loadCurrentExpenses]);
 
   // №9 migration: flip any loaded expense whose category is private (but was
   // saved before the rule) to secret, so the family stops seeing its amount.
@@ -145,7 +139,7 @@ export default function ExpensesPage() {
     if (!user) return;
     const privateIds = new Set(categories.filter((c) => c.isPrivate).map((c) => c.id));
     if (privateIds.size === 0) return;
-    const pool = isCurrentMonth ? reduxExpenses : (localExpenses ?? []);
+    const pool = reduxExpenses;
     if (pool.length === 0) return;
     backfillPrivateCategoryExpenses(user.id, pool, privateIds)
       .then((fixedIds) => {
@@ -156,51 +150,24 @@ export default function ExpensesPage() {
           .map((e) => ({ ...e, privacy: 'secret' as const }))));
       })
       .catch(() => {});
-  }, [user, categories, reduxExpenses, localExpenses, isCurrentMonth, dispatch]);
-
-  // Past months are immutable, so a month once loaded is kept: stepping
-  // Jan → Feb → Jan used to re-issue the range query every time, which on a
-  // 150-expense month is 150 document reads per tap of a chip the user has
-  // already visited.
-  const monthCacheRef = useRef<Map<string, SerializableExpense[]>>(new Map());
-  // A past month is only immutable until the user edits one of its rows, so
-  // every mutation drops that month from the cache and it reloads on the next
-  // visit.
-  const forgetCachedMonth = useCallback((dateIso: string) => {
-    if (!user) return;
-    monthCacheRef.current.delete(`${user.id}|${toLocalMonthKey(dateIso)}`);
-  }, [user]);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the fetch starts here; this app has no server loader, everything comes from Firestore on the client
-    if (isCurrentMonth) { setLocalExpenses(null); return; }
-    if (!user) { setLocalExpenses(null); return; }
-
-    const cached = monthCacheRef.current.get(`${user.id}|${selectedMonth}`);
-    if (cached) { setLocalExpenses(cached); return; }
-
-    setLocalExpenses(null);
-    setLoading(true);
-    fetchMonthExpenses(user.id, selectedMonth)
-      .then((items) => {
-        monthCacheRef.current.set(`${user.id}|${selectedMonth}`, items);
-        setLocalExpenses(items);
-      })
-      .finally(() => setLoading(false));
-  }, [selectedMonth, isCurrentMonth, user]);
+  }, [user, categories, reduxExpenses, dispatch]);
 
   // Family view: aggregate every member's shared expenses for the month
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the fetch starts here; this app has no server loader, everything comes from Firestore on the client
     if (!isFamilyView || !user) { setFamilyData(null); return; }
+    let cancelled = false; // a slower reply for the month before must not land here
     setFamilyLoading(true);
     setFamilyFailed(false);
     fetchFamilyMonthExpenses(members, selectedMonth, user.id, categories)
-      .then(setFamilyData)
+      .then((data) => { if (!cancelled) setFamilyData(data); })
       .catch(() => {
+        if (cancelled) return;
         setFamilyData({ expenses: [], categoryMeta: {}, failedMemberIds: [] });
         setFamilyFailed(true);
       })
-      .finally(() => setFamilyLoading(false));
+      .finally(() => { if (!cancelled) setFamilyLoading(false); });
+    return () => { cancelled = true; };
   }, [isFamilyView, user, members, selectedMonth, categories, familyReload]);
 
   const REACTION_EMOJIS = ['👍', '❤️', '😮', '🤔'];
@@ -223,14 +190,6 @@ export default function ExpensesPage() {
       await setExpenseReaction(exp.memberId, exp.id, user.id, next);
     } catch { /* stale view heals on next month switch */ }
   }
-
-  // Scroll month bar to selected chip
-  useEffect(() => {
-    const bar = monthBarRef.current;
-    if (!bar) return;
-    const chip = bar.querySelector(`[data-month="${selectedMonth}"]`) as HTMLElement | null;
-    if (chip) chip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-  }, [selectedMonth]);
 
   // `getExpenseListMeta` scans the whole category AND folder list per expense.
   // It used to be called once per row inside the search filter and again inside
@@ -301,31 +260,12 @@ export default function ExpensesPage() {
   );
 
   const monthBar = (
-    <div
-      ref={monthBarRef}
-      className="flex gap-1.5 overflow-x-auto px-4 pt-3 pb-2 scrollbar-none [-webkit-overflow-scrolling:touch] lg:px-0"
-      style={{ background: 'hsl(var(--card))' }}
-    >
-      {yearMonths.map((m) => {
-        const sel = m === selectedMonth;
-        const label = format(parseISO(m + '-01'), 'LLL', { locale: dfLocale });
-        return (
-          <button
-            key={m}
-            data-month={m}
-            onClick={() => { setSelectedMonth(m); dispatch(setExpensesSearch('')); setFilterCatId(''); }}
-            className={cn(
-              'min-h-11 shrink-0 rounded-full px-3.5 text-sm font-bold capitalize transition-colors',
-              sel
-                ? 'bg-primary text-primary-foreground shadow-sm'
-                : 'bg-muted text-muted-foreground hover:text-foreground'
-            )}
-          >
-            {label}
-          </button>
-        );
-      })}
-    </div>
+    <MonthBar
+      currentMonth={currentMonth}
+      lastMonth={lastMonth}
+      selected={selectedMonth}
+      onSelect={(m) => { setSelectedMonth(m); dispatch(setExpensesSearch('')); setFilterCatId(''); }}
+    />
   );
 
   const budgetMode = useAppSelector((s) => s.ui.budgetMode);
@@ -446,14 +386,15 @@ export default function ExpensesPage() {
         </div>
 
         {/* Loading */}
-        {(loading || familyLoading) && (
+        {!isFamilyView && failed && <MonthLoadFailed partial={expenses.length > 0} onRetry={retry} />}
+        {(isFamilyView ? familyLoading : loading) && (
           <div className="flex justify-center py-16">
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-border border-t-primary" />
           </div>
         )}
 
         {/* Empty states */}
-        {!isFamilyView && !loading && expenses.length === 0 && (
+        {!isFamilyView && !loading && !failed && expenses.length === 0 && (
           <div className="flex flex-col items-center py-16 px-8 text-center">
             <p className="text-4xl mb-3">📭</p>
             <p className="font-medium">{t('expenses.noExpenses')}</p>
@@ -506,7 +447,6 @@ export default function ExpensesPage() {
                           // Commit the delete to Firestore now. If the tab is
                           // closed before Undo fires, the row stays gone.
                           dispatch(removeExpense(e.id));
-                          forgetCachedMonth(e.date);
                           deleteExpense(user.id, e)
                             .then((deletion) => {
                               if (deletion.recurring) dispatch(updateRecurringItem(deletion.recurring));
@@ -628,7 +568,6 @@ export default function ExpensesPage() {
               clearTimeout(undoItem.timerId);
               const { expense, deletion } = undoItem;
               setUndoItem(null);
-              forgetCachedMonth(expense.date);
               restoreExpense(user.id, deletion).then(recurring => {
                 dispatch(prependExpense(expense));
                 if (recurring) dispatch(updateRecurringItem(recurring));

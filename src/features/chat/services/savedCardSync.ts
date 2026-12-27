@@ -1,5 +1,6 @@
 import { serverTimestamp, type DocumentReference, type Transaction } from 'firebase/firestore';
 import { format, subDays } from 'date-fns';
+import { formatDayMonth } from '@/shared/utils/yearlessDate';
 import { getPresetDisplayName } from '@/features/categories/config/categoryLabels';
 import { getCurrencySymbol } from '@/shared/utils/currency';
 import { getDateFnsLocale } from '@/shared/utils/dateLocale';
@@ -46,7 +47,7 @@ function dateHint(entryDate: string, writtenAt: Date, display: CardDisplay): str
   const day = toLocalDateKey(entryDate);
   if (day === toLocalDateKey(writtenAt)) return undefined;
   if (day === toLocalDateKey(subDays(writtenAt, 1))) return makeT(display.language)('common.yesterday');
-  return format(new Date(entryDate), 'd MMMM', { locale: getDateFnsLocale(display.language) });
+  return formatDayMonth(new Date(entryDate), getDateFnsLocale(display.language), writtenAt);
 }
 
 const SIRI_LABELS = ['en', 'ru'].map((language) => makeT(language)('shortcuts.chatSource'));

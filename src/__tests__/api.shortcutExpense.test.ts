@@ -58,6 +58,18 @@ it('reports success only after persistence and uses the stored category name', a
   expect(save).toHaveBeenCalledWith('private-owner-id', expect.any(Object), 'Asia/Jerusalem', undefined, 'ru');
 });
 
+it.each([['ru', 'Записано. 10 CAD, Food, 30 декабря.'], ['en', 'Saved. 10 CAD, Food, 30 December.']])('says the day of an expense that is not from today: %s', async (language, message) => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-02T10:00:00Z') });
+  try {
+    auth.mockResolvedValue('alice');
+    context.mockResolvedValue({ categories: [{ id: 'food', name: 'Food', type: 'expense' }], currency: 'CAD', language });
+    save.mockResolvedValue({ id: 'saved-id', amount: 10, currency: 'CAD', categoryName: 'Food', date: '2026-12-30' });
+    expect((await (await POST(request('Bearer private-token'))).json()).message).toBe(message);
+    save.mockResolvedValue({ id: 'saved-id', amount: 10, currency: 'CAD', categoryName: 'Food', date: '2027-01-02' });
+    expect((await (await POST(request('Bearer private-token'))).json()).message).toBe(message.replace(/, 30 .*/, '.'));
+  } finally { vi.useRealTimers(); }
+});
+
 it('loads context for the token owner, never a supplied request identity', async () => {
   auth.mockResolvedValue('alice');
   await POST(new Request('https://example.test/api/shortcut/expense', { method: 'POST', body: JSON.stringify({ uid: 'bob', text: 'Coffee 10', timeZone: 'Asia/Jerusalem' }) }));
@@ -123,6 +135,11 @@ it('replays a completed request before loading context or calling Groq', async (
   expect(receipt).toHaveBeenCalledWith('alice', 'same-id', 'fingerprint');
   expect(quota).not.toHaveBeenCalled();
   expect(context).not.toHaveBeenCalled(); expect(parser).not.toHaveBeenCalled(); expect(save).not.toHaveBeenCalled();
+});
+it('names the other day when the same request is repeated', async () => {
+  auth.mockResolvedValue('alice'); receipt.mockResolvedValue({ expense: { id: 'first', amount: 10, currency: 'CAD', categoryName: 'Food', date: '2020-12-30' }, language: 'en' });
+  const response = await POST(new Request('https://example.test', { method: 'POST', body: JSON.stringify({ text: 'Coffee 10', timeZone: 'UTC', requestId: 'same-id' }) }));
+  expect((await response.json()).message).toBe('Already saved. 10 CAD, Food, 30 December 2020.');
 });
 it('rejects request ID reuse for a different payload', async () => {
   auth.mockResolvedValue('alice'); receipt.mockRejectedValue(new SiriRequestConflictError());

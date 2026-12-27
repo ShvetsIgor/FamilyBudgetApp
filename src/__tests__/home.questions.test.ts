@@ -86,6 +86,12 @@ describe('a message answered with words only', () => {
     expect(ids([user('a'), clarify('q', 'a')])).toEqual(['q']);
     expect(ids([user('list', { status: 'saved' }), bot(), user('x', { derivedFrom: 'list' }), clarify('qx', 'x')])).toEqual(['qx']);
   });
+  it('is not hidden behind, or taken for, the words that answered another message', () => {
+    // Written offline, read after a later message had its words: its own card is the answer
+    expect(ids([user('a'), user('b'), bot({ replyTo: 'a' }), clarify('q', 'b')])).toEqual(['q']);
+    expect(ids([user('a'), user('b'), bot(), clarify('q', 'b')])).toEqual(['q']);
+    expect(openQuestions([user('b'), bot({ replyTo: 'b' })], NOW)).toMatchObject([{ kind: 'refused', id: 'b' }]);
+  });
   it('counts what came after a finished setup', () => {
     const setup = msg('s', { kind: 'bot', card: { kind: 'starter', data: { pendingText: 'a', userMsgId: 'a', resolved: { count: 8 } } } });
     expect(ids([user('a'), setup, bot()])).toEqual(['a']);

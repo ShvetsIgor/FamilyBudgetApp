@@ -8,6 +8,13 @@ const nav = vi.hoisted(() => ({ pathname: '/home', push: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname, useRouter: () => ({ push: nav.push }) }));
 const wipe = vi.hoisted(() => vi.fn());
 vi.mock('@/features/debug/services/resetUserDataService', () => ({ resetUserDataExceptCategories: wipe }));
+const reachServer = vi.hoisted(() => vi.fn());
+vi.mock('firebase/firestore', async (importOriginal) => ({
+  ...await importOriginal<typeof import('firebase/firestore')>(), doc: () => ({}), getDocFromServer: reachServer,
+}));
+vi.mock('@/shared/lib/firebase', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/shared/lib/firebase')>(), getDb: () => ({}),
+}));
 const clearAll = vi.hoisted(() => vi.fn());
 vi.mock('@/features/chat/services/messagesService', () => ({ clearAllMessages: clearAll }));
 
@@ -132,6 +139,16 @@ describe('DataCard', () => {
     await screen.findByText('All entries deleted.');
     expect(wipe).toHaveBeenCalledWith('u1');
     expect(store.getState().expenses.list).toEqual([]);
+  });
+  it('touches nothing, waiting entries included, when the server cannot be reached', async () => {
+    reachServer.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));
+    localStorage.setItem('outbox_u1_op', '{}');
+    at('/account', <DataCard />);
+    openAndType('delete');
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(wipe).not.toHaveBeenCalled();
+    expect(localStorage.getItem('outbox_u1_op')).toBe('{}');
+    localStorage.removeItem('outbox_u1_op');
   });
   it('says so when the wipe failed, and allows a retry', async () => {
     wipe.mockRejectedValue(new Error('offline'));

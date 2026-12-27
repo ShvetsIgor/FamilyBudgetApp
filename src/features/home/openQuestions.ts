@@ -15,8 +15,9 @@ export type HomeQuestion =
   /** No reply, or a save nobody confirmed. Nothing is booked twice: retries reuse the operation id. */
   | { kind: 'retry'; id: string; action: 'retry_save' | 'retry_parse'; userMsg: SerializableChatMessage };
 
-const cardUserMsgId = (message: SerializableChatMessage) =>
-  (message.card?.data as { userMsgId?: string } | undefined)?.userMsgId;
+/** The message this one answers, when it says so. Words from before `replyTo` do not. */
+const answeredId = (message: SerializableChatMessage) =>
+  (message.card?.data as { userMsgId?: string } | undefined)?.userMsgId ?? message.replyTo;
 
 const isDigest = (message: SerializableChatMessage) =>
   message.card?.kind === 'morning' || message.card?.kind === 'weekly';
@@ -25,7 +26,7 @@ const isDigest = (message: SerializableChatMessage) =>
 function isReplyTo(message: SerializableChatMessage, userMsgId: string): boolean {
   if (message.kind !== 'bot' || isDigest(message)) return false;
   if (message.card?.kind === 'starter' && readStarterCard(message.card.data)?.resolved) return false;
-  const named = cardUserMsgId(message);
+  const named = answeredId(message);
   return named ? named === userMsgId : message.card?.kind !== 'saved';
 }
 
@@ -35,7 +36,7 @@ function repliedIds(messages: readonly SerializableChatMessage[]): Set<string> {
   let last: string | null = null;
   for (const message of messages) {
     if (message.kind === 'user') { last = message.derivedFrom ? null : message.id; continue; }
-    const target = cardUserMsgId(message) ?? last;
+    const target = answeredId(message) ?? last;
     if (target && isReplyTo(message, target)) replied.add(target);
   }
   return replied;
@@ -73,7 +74,7 @@ export function openQuestions(messages: readonly SerializableChatMessage[], now:
 
   for (const message of messages) {
     if (!message.card || !fresh(message)) continue;
-    const userMsg = byId.get(cardUserMsgId(message) ?? '');
+    const userMsg = byId.get(answeredId(message) ?? '');
     const settled = userMsg?.status === 'saved' || userMsg?.status === 'undone';
     const base = { id: message.id, card: message, userMsg };
     let question: HomeQuestion | null = null;
@@ -105,6 +106,12 @@ export function openQuestions(messages: readonly SerializableChatMessage[], now:
     .map(({ question }) => question);
 }
 
+/** Written without a connection and not read yet, oldest first. The app asks about them itself once it can. */
+export function waitingMessages(messages: readonly SerializableChatMessage[], now: number): SerializableChatMessage[] {
+  return messages.filter((message) => message.kind === 'user' && message.status === 'waiting'
+    && now - Date.parse(message.createdAt) < QUESTION_MAX_AGE_MS);
+}
+
 /** Bot texts carry light markup for the chat bubbles. */
 export const plainText = (text: string) => text.replace(/<[^>]+>/g, '');
 
@@ -118,6 +125,8 @@ function refusedMessage(messages: readonly SerializableChatMessage[]) {
   while (index >= 0 && (messages[index].kind !== 'user' || messages[index].derivedFrom)) index -= 1;
   const userMsg = messages[index];
   if (!userMsg || (userMsg.status !== 'clarifying' && userMsg.status !== 'pending')) return null;
+  // Read late, after the words meant for another message: its own card is the answer
+  if (messages.some((message) => message.card && answeredId(message) && isReplyTo(message, userMsg.id))) return null;
   const reply = messages.slice(index + 1).find((message) => isReplyTo(message, userMsg.id));
   return reply && !reply.card ? { userMsg, reply } : null;
 }

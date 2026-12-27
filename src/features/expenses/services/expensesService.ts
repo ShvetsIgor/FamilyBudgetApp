@@ -236,7 +236,8 @@ export function queueAddExpense(batch: WriteBatch | Transaction, input: AddExpen
 }
 
 export async function addExpense(input: AddExpenseInput): Promise<SerializableExpense> {
-  const ref = expenseDoc(input.userId);
+  // The operation id is the entry id too: what is shown before the server answers keeps its links
+  const ref = expenseDoc(input.userId, input.operationId);
   const receipt = input.operationId ? doc(getDb(), 'users', input.userId, 'entryOperations', input.operationId) : null;
   return runTransaction(getDb(), async tx => {
     if (receipt) {
@@ -262,11 +263,13 @@ export interface UpdateExpenseInput extends AddExpenseInput {
   cardDisplay?: CardDisplay;
 }
 
-export async function updateExpense(input: UpdateExpenseInput): Promise<SerializableExpense> {
+/** `isCurrent`: asked on every attempt, so an edit that was overtaken by a later one never lands on top of it. */
+export async function updateExpense(input: UpdateExpenseInput, isCurrent?: () => boolean): Promise<SerializableExpense> {
   validateExpenseInput(input);
   const { userId, id, previousExpense: _previous, operationId: _operation, goalId: _goalId, goalOwnerId: _goalOwnerId, contributionId: _contributionId, recurringId: _recurringId, isRecurring: _isRecurring, cardDisplay, date, ...changes } = input;
   const messages = await getDocs(query(collection(getDb(), 'messages', userId, 'items'), where('expenseId', '==', id)));
   return runTransaction(getDb(), async tx => {
+    if (isCurrent && !isCurrent()) throw new Error('superseded');
     const ref = expenseDoc(userId, id);
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('expense-not-found');
@@ -297,7 +300,7 @@ export async function updateExpense(input: UpdateExpenseInput): Promise<Serializ
   });
 }
 
-function validateExpenseInput(input: AddExpenseInput) {
+export function validateExpenseInput(input: AddExpenseInput) {
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     throw new Error('Expense amount must be greater than zero');
   }

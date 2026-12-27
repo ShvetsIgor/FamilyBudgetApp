@@ -7,7 +7,9 @@ import { format, parseISO, isToday, isYesterday } from 'date-fns';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 import { useAppSelector, useAppDispatch } from '@/store/store';
 import { prependIncome } from '@/features/income/store/incomeSlice';
-import { addIncome, updateIncome as updateIncomeService } from '@/features/income/services/incomeService';
+import { changeIncome, newOperationId, saveIncome } from '@/features/outbox/entries';
+import { entryErrorKey } from '@/features/outbox/entryError';
+import { isOffline, NeedsConnectionError } from '@/shared/utils/connection';
 import { addRecurringIncome } from '@/features/income/services/recurringIncomeService';
 import { useRecurringScope } from '@/features/income/components/RecurringScopeDialog';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
@@ -55,6 +57,8 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
   const [dateStr, setDateStr] = useState(initialIncome ? toDateInput(new Date(initialIncome.date)) : toDateInput(new Date()));
   const [showDate, setShowDate] = useState(false);
   const [saving, setSaving] = useState(false);
+  // One per entry: saving again after an error finds what the first try booked
+  const [operationId, setOperationId] = useState(newOperationId);
   const [isRecurring, setIsRecurring] = useState(false);
   const [showCatPicker, setShowCatPicker] = useState(false);
   const { groups: incomeGroups, getGroupOf } = useCategoryGroups('income');
@@ -95,7 +99,7 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
       if (initialIncome) {
         const scope = await askScope(initialIncome, amountNum);
         if (!scope) { setSaving(false); return; }
-        const updated = await updateIncomeService({
+        const updated = await changeIncome({
           userId: user.id, id: initialIncome.id, amount: amountNum, currency,
           categoryId, date, method, privacy: initialIncome.privacy,
           comment: normalizeName(comment) || undefined,
@@ -129,6 +133,7 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
 
         if (isFuture) {
           // Future-dated recurring income: no income row yet, but still confirm in chat
+          if (isOffline()) throw new NeedsConnectionError();
           await addRecurringIncome(recurringTemplate);
           await recordIncomeInChat(`${t('income.recurring')} · ${format(recurDate, 'd MMMM', { locale: dfLocale })}`);
           goBack();
@@ -138,12 +143,13 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
 
       // One transaction for the income and its monthly template: a failure
       // writes neither, so the retry cannot leave a second salary behind.
-      const income = await addIncome({
-        userId: user.id, amount: amountNum, currency, categoryId, date,
+      const income = await saveIncome({
+        operationId, userId: user.id, amount: amountNum, currency, categoryId, date,
         method, privacy: 'regular', comment: normalizeName(comment) || undefined,
         tags: isRecurring ? ['recurring'] : [],
       }, recurringTemplate ?? undefined);
       dispatch(prependIncome(income));
+      setOperationId(newOperationId());
       haptic('success');
 
       // Secondary chat-history write — must not undo the saved income or
@@ -155,9 +161,9 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
       }
 
       goBack();
-    } catch {
+    } catch (error) {
       // Only the FINANCIAL write reaches here — re-enable retry.
-      window.alert(t('common.error'));
+      window.alert(t(entryErrorKey(error)));
       setSaving(false);
     }
   }

@@ -12,6 +12,8 @@ import { setEntrySearch } from '@/features/ui/store/uiSlice';
 import { UpdateBanner } from './UpdateBanner';
 import { AddFab, hasAddFab } from './AddFab';
 import { cn } from '@/shared/utils/cn';
+import { ConnectionNotice } from '@/features/outbox/ConnectionNotice';
+import { useOutbox } from '@/features/outbox/useOutbox';
 import { useMonthRefresh } from '@/shared/hooks/useMonthRefresh';
 import { useChatMessages } from '@/features/chat/hooks/useChatMessages';
 import { AddDrawer } from '@/features/quickadd/components/AddDrawer';
@@ -27,6 +29,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // and one subscription replaces re-reading the messages on every visit
   useChatMessages();
   useMonthRefresh();
+  useOutbox();
   const dispatch = useAppDispatch();
   // A search outlives a look at what it found, nothing else: returning to the
   // list later, or having added an entry, must show the month
@@ -47,6 +50,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="flex flex-col overflow-hidden" style={{ height: '100dvh' }}>
           <UpdateBanner />
           <ChatHeader onBell={() => setBellOpen((v) => !v)} />
+          <ConnectionNotice />
           <SectionTabs />
           <main className={isChat
             ? 'flex-1 flex flex-col overflow-hidden'
@@ -78,6 +82,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="flex flex-1 flex-col overflow-hidden">
               <UpdateBanner />
               <TopBar onBell={() => setBellOpen((v) => !v)} />
+              <ConnectionNotice />
               <main className="flex-1 overflow-y-auto">
                 <div className="mx-auto max-w-[1280px] p-6">{children}</div>
               </main>

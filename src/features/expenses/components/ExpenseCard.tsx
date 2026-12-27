@@ -9,6 +9,7 @@ import { getExpenseListMeta } from '@/features/expenses/utils/expensePresentatio
 import { localizeSavingsExpenseComment } from '@/features/savings/utils/savingsExpenseComment';
 import { formatAmount } from '@/shared/utils/currency';
 import { useT } from '@/shared/hooks/useT';
+import { PendingMark } from '@/features/outbox/PendingMark';
 import { paymentMethodIcon } from '@/shared/config/domainIcons';
 import type { SerializableExpense } from '@/shared/types';
 
@@ -91,6 +92,7 @@ export function ExpenseCard({ expense, onClick, onEdit, onDelete }: Props) {
             {expense.privacy === 'secret' && (
               <Lock className="h-3 w-3 text-muted-foreground" strokeWidth={2.2} aria-label={t('expense.secret')} />
             )}
+            <PendingMark state={expense.pending} />
             {expense.reactions && Object.keys(expense.reactions).length > 0 && (
               <span title={Object.values(expense.reactions).join(' ')}>{Object.values(expense.reactions).join(' ')}</span>
             )}

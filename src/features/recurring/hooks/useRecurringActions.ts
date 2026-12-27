@@ -1,5 +1,6 @@
 'use client';
 
+import { entryErrorKey } from '@/features/outbox/entryError';
 import { useCallback } from 'react';
 import { useAppDispatch, useAppSelector } from '@/store/store';
 import {
@@ -45,7 +46,7 @@ export function useRecurringActions() {
     } catch (e) {
       console.error('markPaid error:', e);
       window.alert(e instanceof Error && e.message === 'recurring-category-required'
-        ? t('recurring.payNeedsCategory') : t('common.error'));
+        ? t('recurring.payNeedsCategory') : t(entryErrorKey(e)));
       return false;
     }
   }, [user, dispatch, t]);

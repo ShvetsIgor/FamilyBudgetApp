@@ -106,14 +106,14 @@ test('without a connection nothing locks and nothing is lost', async ({ page, co
 
   await context.setOffline(true);
   await questionFor(page, '27').getByRole('button', { name: 'Food', exact: true }).click();
-  const retry = page.getByTestId('home-question').getByRole('button', { name: 'Retry' });
-  await expect(retry).toBeEnabled({ timeout: 30_000 });
+  // Kept on the device at once: nothing to retry, and the line is free for the next one
+  const row = page.getByTestId('home-recent').getByRole('link', { name: /₪\s27$/ });
+  await expect(row).toContainText('waiting to be sent');
+  await expect(page.getByTestId('home-question')).toHaveCount(0);
   await expect(line).toBeEnabled();
 
   await context.setOffline(false);
-  await expect(async () => {
-    if (await retry.isVisible() && await retry.isEnabled()) await retry.click();
-    await expect(page.getByTestId('home-recent').getByRole('link', { name: /₪\s27$/ })).toHaveCount(1, { timeout: 3_000 });
-  }).toPass({ timeout: 30_000 });
+  await expect(row).not.toContainText('waiting', { timeout: 30_000 });
+  await expect(row).toHaveCount(1);
   await expect(page.getByTestId('home-question')).toHaveCount(0);
 });

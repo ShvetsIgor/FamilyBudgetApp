@@ -12,6 +12,7 @@ import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 import { formatAmount } from '@/shared/utils/currency';
 import { formatCurrencyTotals } from '@/shared/utils/currencyTotals';
 import { toLocalDateKey } from '@/shared/utils/dateKey';
+import { PendingMark } from '@/features/outbox/PendingMark';
 import type { RecentDay, RecentEntry } from '../recentDays';
 
 export function RecentList({ days, now }: { days: RecentDay[]; now: Date }) {
@@ -62,6 +63,7 @@ export function RecentList({ days, now }: { days: RecentDay[]; now: Date }) {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] font-semibold">{title}</span>
                       {sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}
+                      <PendingMark state={item.entry.pending} />
                     </span>
                     <span className={`shrink-0 text-[15px] font-bold tabular-nums ${income ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>
                       {income ? '+' : ''}{formatAmount(item.entry.amount, item.entry.currency)}

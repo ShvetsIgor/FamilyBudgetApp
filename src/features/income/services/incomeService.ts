@@ -213,7 +213,8 @@ export function queueAddIncome(batch: Transaction | WriteBatch, input: AddIncome
 
 /** `repeat` creates the monthly template together with its first entry. */
 export async function addIncome(input: AddIncomeInput, repeat?: AddRecurringIncomeInput): Promise<SerializableIncome> {
-  const ref = doc(incCol(input.userId));
+  // The operation id is the entry id too: what is shown before the server answers keeps its links
+  const ref = input.operationId ? doc(incCol(input.userId), input.operationId) : doc(incCol(input.userId));
   const receipt = input.operationId ? doc(getDb(), 'users', input.userId, 'entryOperations', input.operationId) : null;
   return runTransaction(getDb(), async tx => {
     if (receipt) {
@@ -233,12 +234,14 @@ export async function addIncome(input: AddIncomeInput, repeat?: AddRecurringInco
   });
 }
 
-export async function updateIncome(input: UpdateIncomeInput): Promise<SerializableIncome> {
+/** `isCurrent`: see `updateExpense`. */
+export async function updateIncome(input: UpdateIncomeInput, isCurrent?: () => boolean): Promise<SerializableIncome> {
   if (!Number.isFinite(input.amount) || input.amount <= 0 || !input.categoryId || Number.isNaN(input.date.getTime())) throw new Error('invalid-income');
   const { userId, id, previous: _previous, operationId: _operationId, cardDisplay, futureTemplateId, date, ...fields } = input;
   const rest = futureTemplateId ? { ...fields, recurringIncomeId: futureTemplateId } : fields;
   const messages = await getDocs(query(collection(getDb(), 'messages', userId, 'items'), where('incomeId', '==', id)));
   return runTransaction(getDb(), async tx => {
+    if (isCurrent && !isCurrent()) throw new Error('superseded');
     const ref = doc(getDb(), 'incomes', userId, 'items', id);
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('income-not-found');

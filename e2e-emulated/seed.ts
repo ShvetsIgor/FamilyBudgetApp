@@ -11,7 +11,7 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/
 import { doc, setDoc, Timestamp } from 'firebase/firestore';
 import {
   E2E_PROJECT_ID, AUTH_EMULATOR, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT,
-  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY, KIM, LEO, MIA, LEO_DECEMBER,
+  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY, KIM, LEO, MIA, NINA, LEO_DECEMBER,
 } from './constants';
 
 async function createAuthUser(email: string, password: string): Promise<string> {
@@ -68,6 +68,7 @@ export async function seedEmulators(): Promise<SeededUsers> {
   const kimUid = await createAuthUser(KIM.email, PASSWORD);
   const leoUid = await createAuthUser(LEO.email, PASSWORD);
   const miaUid = await createAuthUser(MIA.email, PASSWORD);
+  const ninaUid = await createAuthUser(NINA.email, PASSWORD);
 
   const testEnv: RulesTestEnvironment = await initializeTestEnvironment({
     projectId: E2E_PROJECT_ID,
@@ -220,6 +221,14 @@ export async function seedEmulators(): Promise<SeededUsers> {
       await setDoc(doc(db, 'incomes', miaUid, 'items', id), {
         userId: miaUid, amount, currency: 'ILS', categoryId: 'mia-pay', comment, date,
         tags: [], privacy: 'regular', createdAt: date, updatedAt: date,
+      });
+    }
+
+    // Nina: two categories, everything else is recorded by the offline spec
+    await setDoc(doc(db, 'users', ninaUid), profile(ninaUid, NINA.name, NINA.email));
+    for (const [id, name] of [['nina-food', 'Food'], ['nina-books', 'Books']] as const) {
+      await setDoc(doc(db, 'categories', ninaUid, 'expense', id), {
+        userId: ninaUid, name, icon: 'box', color: '#8AA9D6', type: 'expense', order: 0, isPrivate: false,
       });
     }
 

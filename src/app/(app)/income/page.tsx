@@ -7,7 +7,7 @@ import type { Locale } from 'date-fns';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 import { useAppSelector, useAppDispatch, useAppStore } from '@/store/store';
 import { prependIncome, removeIncome, setIncomeStatus, syncMonthIncome } from '@/features/income/store/incomeSlice';
-import { fetchLastIncomeMonth, fetchMonthIncome, addIncome, updateIncome, deleteIncome } from '@/features/income/services/incomeService';
+import { fetchLastIncomeMonth, fetchMonthIncome } from '@/features/income/services/incomeService';
 import { IncomeCard } from '@/features/income/components/IncomeCard';
 import { RecurringIncomeSection } from '@/features/income/components/RecurringIncomeRepeat';
 import { useRecurringScope } from '@/features/income/components/RecurringScopeDialog';
@@ -16,6 +16,9 @@ import { formatAmount } from '@/shared/utils/currency';
 import { cn } from '@/shared/utils/cn';
 import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import type { SerializableIncome } from '@/shared/types';
+import { changeIncome, removeIncomeEntry, saveIncome } from '@/features/outbox/entries';
+import { knownIdsOf } from '@/shared/utils/syncMonth';
+import { entryErrorKey } from '@/features/outbox/entryError';
 import type { AddIncomeInput } from '@/features/income/services/incomeService';
 import { useT } from '@/shared/hooks/useT';
 import { MonthBar } from '@/shared/components/MonthBar';
@@ -107,7 +110,7 @@ export default function IncomePage() {
   const { shown, hidden, showMore } = useResultLimit('income', search, found.incomes);
   const appStore = useAppStore();
   const loadMonth = useCallback(async (uid: string, month: string, source: ReadSource) => {
-    const knownIds = appStore.getState().income.list.map((item) => item.id);
+    const knownIds = knownIdsOf(appStore.getState().income.list);
     const list = await fetchMonthIncome(uid, month, source);
     if (appStore.getState().auth.user?.id === uid) dispatch(syncMonthIncome({
       month, list, knownIds, otherMonth: true, partial: source === 'cache',
@@ -128,14 +131,14 @@ export default function IncomePage() {
 
   async function handleAdd(data: Omit<AddIncomeInput, 'userId'>) {
     if (!user) return;
-    dispatch(prependIncome(await addIncome({ ...data, userId: user.id })));
+    dispatch(prependIncome(await saveIncome({ ...data, userId: user.id })));
   }
 
   async function handleEdit(data: Omit<AddIncomeInput, 'userId'>) {
     if (!user || !editingIncome) return;
     const scope = await askScope(editingIncome, data.amount);
     if (!scope) return;
-    const updated = await updateIncome({
+    const updated = await changeIncome({
       ...data,
       tags: editingIncome.tags,
       userId: user.id,
@@ -143,7 +146,8 @@ export default function IncomePage() {
       previous: editingIncome,
       cardDisplay: { language, category: incomeCategories.find((c) => c.id === data.categoryId) },
       futureTemplateId: scope.futureTemplateId,
-    });
+    }).catch((error) => { window.alert(t(entryErrorKey(error))); return null; });
+    if (!updated) return;
     // Not only «update»: moved from another month, it may be new to the store
     dispatch(prependIncome(updated));
     if (scope.futureTemplateId) setTemplatesVersion((n) => n + 1);
@@ -152,8 +156,10 @@ export default function IncomePage() {
 
   async function handleDelete(income: SerializableIncome) {
     if (!user || !confirm(t(income.tags.includes('recurring') ? 'income.confirmDeleteRecurring' : 'income.confirmDelete'))) return;
-    await deleteIncome(user.id, income);
-    dispatch(removeIncome(income.id));
+    try {
+      await removeIncomeEntry(user.id, income);
+      dispatch(removeIncome(income.id));
+    } catch (error) { window.alert(t(entryErrorKey(error))); }
   }
 
   const allFamilyIncomes = familyData?.incomes ?? [];

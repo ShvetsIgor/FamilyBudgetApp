@@ -83,6 +83,11 @@ export function createStarterFlow(deps: StarterFlowDeps) {
       await deps.reply(uid, userMsg, outcome.parsed);
       return;
     }
+    if (outcome.kind === 'offline') {
+      // No words from the bot: the message itself says that it waits
+      await deps.updateMessage(uid, userMsg.id, { status: 'waiting' });
+      return;
+    }
     if (outcome.kind === 'multi') {
       // Each purchase becomes its own message: its own card, its own
       // operation id (no list item can be booked twice), its own retry.
@@ -109,7 +114,7 @@ export function createStarterFlow(deps: StarterFlowDeps) {
         pendingText: userMsg.text, userMsgId: userMsg.id, fromServer: true, writtenOn: referenceDate ?? today(),
       });
     } else {
-      await deps.addMessage({ userId: uid, senderId: 'bot', kind: 'bot', status: 'clarifying', text: outcome.message });
+      await deps.addMessage({ userId: uid, senderId: 'bot', kind: 'bot', status: 'clarifying', text: outcome.message, replyTo: userMsg.id });
     }
   }
 
@@ -121,7 +126,7 @@ export function createStarterFlow(deps: StarterFlowDeps) {
   async function sendExpense(uid: string, text: string) {
     const starter = !text.trimStart().startsWith('+') && needsStarterCategories(deps.expenseCategories());
     const userMsg = await deps.addMessage({
-      userId: uid, senderId: uid, kind: 'user', text, status: starter ? 'clarifying' : 'pending',
+      userId: uid, senderId: uid, kind: 'user', text, status: starter ? 'clarifying' : 'pending', writtenOn: today(),
     });
     if (!isCurrent(uid)) return;
     if (starter) {

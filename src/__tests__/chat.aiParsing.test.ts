@@ -45,6 +45,16 @@ it.each([401, 429, 503])('returns a visible safe failure for HTTP %s', async (st
   fetchMock.mockResolvedValue(Response.json({ ok: false }, { status }));
   expect(await parseChatMessage('кофе 20 USD', context)).toMatchObject({ kind: 'clarification', message: expect.stringContaining('не сохранён') });
 });
+it.each([[429, 5], [503, 0]])('leaves a message from the offline queue for later on HTTP %s', async (status, seconds) => {
+  const headers = seconds ? { 'Retry-After': String(seconds) } : undefined;
+  fetchMock.mockResolvedValue(Response.json({ ok: false }, { status, headers }));
+  expect(await parseChatMessage('кофе 20 USD', { ...context, patient: true }))
+    .toEqual({ kind: 'offline', retryAfterMs: (seconds || 30) * 1000 });
+});
+it('tells about a used-up daily limit even in the queue', async () => {
+  fetchMock.mockResolvedValue(Response.json({ ok: false, error: 'rate_limited' }, { status: 429, headers: { 'Retry-After': '40000' } }));
+  expect(await parseChatMessage('кофе 20 USD', { ...context, patient: true })).toMatchObject({ kind: 'clarification' });
+});
 it('handles offline and non-JSON replies without falling back', async () => {
   fetchMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(new Response('<html>error</html>'));
   for (let i = 0; i < 2; i++) expect(await parseChatMessage('20 долларов', context)).toMatchObject({ kind: 'clarification' });

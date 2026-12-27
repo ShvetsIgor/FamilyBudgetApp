@@ -167,6 +167,9 @@ export interface Income {
   updatedAt: Timestamp;
 }
 
+/** Not on the server yet: waiting for a connection, or turned down and waiting for the user. */
+export type PendingState = 'waiting' | 'no-category' | 'refused';
+
 export interface SerializableIncome {
   id: string;
   userId: string;
@@ -180,6 +183,8 @@ export interface SerializableIncome {
   privacy: Privacy;
   /** The monthly template this entry came from. Absent on entries written before 2026-12-26. */
   recurringIncomeId?: string;
+  /** Only on this device so far; never stored in Firestore */
+  pending?: PendingState;
   createdAt: string;
   updatedAt: string;
 }
@@ -264,6 +269,8 @@ export interface SerializableExpense {
   contributionId?: string;
   /** Family reactions: memberId → emoji */
   reactions?: Record<string, string>;
+  /** Only on this device so far; never stored in Firestore */
+  pending?: PendingState;
   createdAt: string;
   updatedAt: string;
 }

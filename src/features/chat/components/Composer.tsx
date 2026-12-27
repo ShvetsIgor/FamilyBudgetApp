@@ -14,6 +14,8 @@ interface ComposerProps {
   /** A receipt photo picked from the camera or the library */
   onPhoto?: (file: File) => void;
   disabled?: boolean;
+  /** Not sending yet, but what is being typed goes on: the app is busy with something the user did not start */
+  keepTyping?: boolean;
   variant?: 'mobile' | 'desktop';
   /** Text to correct; remount with a new key to replace what is in the line */
   initialValue?: string;
@@ -23,7 +25,7 @@ interface ComposerProps {
   showHelp?: boolean;
 }
 
-export function Composer({ onSend, onPlus, onPhoto, disabled, variant = 'mobile', initialValue = '', examples, showHelp = false }: ComposerProps) {
+export function Composer({ onSend, onPlus, onPhoto, disabled, keepTyping = false, variant = 'mobile', initialValue = '', examples, showHelp = false }: ComposerProps) {
   const C = useChatTokens();
   const t = useT();
   const language = useAppSelector((s) => s.ui.language);
@@ -165,7 +167,7 @@ export function Composer({ onSend, onPlus, onPhoto, disabled, variant = 'mobile'
             onFocus={() => setInFocus(true)}
             onBlur={() => setInFocus(false)}
             placeholder={listening ? t('chat.composer.listening') : t('chat.composer.placeholder')}
-            disabled={disabled}
+            disabled={disabled && !keepTyping}
             // min-w-0: an <input> never shrinks below its intrinsic ~20ch width
             // otherwise, and the row pushed the send button off a phone screen
             className="min-w-0 flex-1 bg-transparent text-[14.5px] font-bold outline-hidden"

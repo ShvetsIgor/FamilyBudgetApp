@@ -11,6 +11,7 @@ import { useT } from '@/shared/hooks/useT';
 import { addCategory as addCategoryRedux } from '@/features/categories/store/categoriesSlice';
 import { prependExpense } from '@/features/expenses/store/expensesSlice';
 import { addContributionWithExpense } from '@/features/savings/services/savingsExpenseService';
+import { entryErrorKey } from '@/features/outbox/entryError';
 import { recordSavedCard } from '@/features/chat/services/savedCardService';
 import { normalizeName } from '@/shared/utils/normalizeName';
 import { GoalGlyph } from '@/features/savings/components/GoalIcon';
@@ -84,8 +85,9 @@ export function SavingsDrawerForm({ accent }: { accent: string }) {
         console.error('chat card write failed (contribution already saved)', err);
       }
       dispatch(closeQuickAdd());
-    } catch {
+    } catch (error) {
       // Only the FINANCIAL write reaches here — re-enable retry.
+      window.alert(t(entryErrorKey(error)));
       setSaving(false);
     }
   }

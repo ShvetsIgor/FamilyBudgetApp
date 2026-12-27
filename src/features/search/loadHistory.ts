@@ -9,7 +9,7 @@ import { historyReadEnded, historyReadStarted } from './searchSlice';
 /** What another device changed in an old month shows up after this long. */
 export const HISTORY_FRESH_MS = 60 * 60 * 1000;
 
-interface Entry { id: string; updatedAt: string }
+interface Entry { id: string; updatedAt: string; pending?: string }
 
 /** Newest page first, each put in the store as it arrives, so results grow while older months load. */
 async function readAll<T extends Entry>({ source, fetchPage, stored, add, remove, active }: {
@@ -34,7 +34,7 @@ async function readAll<T extends Entry>({ source, fetchPage, stored, add, remove
   if (source !== 'server') return;
   // Known before, not on the server and not touched here meanwhile: deleted on another device
   const current = new Map(stored().map((entry) => [entry.id, entry]));
-  const gone = before.filter((id) => !seen.has(id) && (current.get(id)?.updatedAt ?? startedAt) < startedAt);
+  const gone = before.filter((id) => !seen.has(id) && !current.get(id)?.pending && (current.get(id)?.updatedAt ?? startedAt) < startedAt);
   if (gone.length > 0) remove(gone);
 }
 

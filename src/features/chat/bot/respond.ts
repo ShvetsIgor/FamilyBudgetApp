@@ -2,8 +2,7 @@ import { format, parseISO } from 'date-fns';
 import { formatDayMonth } from '@/shared/utils/yearlessDate';
 import { toLocalDateKey } from '@/shared/utils/dateKey';
 import { getDateFnsLocale } from '@/shared/utils/dateLocale';
-import { addExpense } from '@/features/expenses/services/expensesService';
-import { addIncome } from '@/features/income/services/incomeService';
+import { saveExpense, saveIncome } from '@/features/outbox/entries';
 import { updateMessage } from '@/features/chat/services/messagesService';
 import { chatOperationId } from '@/features/chat/services/chatSaveRecovery';
 import { extractLearnableKeyword } from '@/features/chat/parser/keywordLearning';
@@ -81,8 +80,8 @@ export interface OpenSplitRequest {
 
 export interface BotReply {
   messages: Omit<SerializableChatMessage, 'id'>[];
-  expense?: Awaited<ReturnType<typeof addExpense>>;
-  income?: Awaited<ReturnType<typeof addIncome>>;
+  expense?: Awaited<ReturnType<typeof saveExpense>>;
+  income?: Awaited<ReturnType<typeof saveIncome>>;
   userMsgUpdate?: { messageId: string; expenseId: string };
   /** Signal: host should navigate to Split entry instead of saving an expense in chat. */
   openSplit?: OpenSplitRequest;
@@ -157,9 +156,9 @@ export async function respondToUserMessage(
       ?? [...incomeCategoriesById.values()].find((c) => c.id === parsed.categoryId);
     const date = expenseDate(parsed);
 
-    let income: Awaited<ReturnType<typeof addIncome>> | undefined;
+    let income: Awaited<ReturnType<typeof saveIncome>> | undefined;
     try {
-      income = await addIncome({
+      income = await saveIncome({
         userId,
         operationId: chatOperationId(userMsg.id),
         amount: parsed.amount,
@@ -228,9 +227,9 @@ export async function respondToUserMessage(
       return { messages: [makeBotMsg(userId, { text: unknownPhrase(ctx.language) })] };
     }
     const date = expenseDate(parsed);
-    let expense: Awaited<ReturnType<typeof addExpense>> | undefined;
+    let expense: Awaited<ReturnType<typeof saveExpense>> | undefined;
     try {
-      expense = await addExpense({
+      expense = await saveExpense({
         userId,
         operationId: chatOperationId(userMsg.id),
         amount: parsed.amount,

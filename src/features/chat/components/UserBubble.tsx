@@ -3,7 +3,7 @@
 import { SHADOW, RAD } from '@/features/chat/styles/tokens';
 import { useChatTokens } from '@/features/chat/styles/useChatTokens';
 
-export type UserBubbleStatus = 'pending' | 'saving' | 'saved' | 'sent' | 'clarifying' | 'undone' | 'failed';
+export type UserBubbleStatus = 'pending' | 'waiting' | 'saving' | 'saved' | 'sent' | 'clarifying' | 'undone' | 'failed';
 
 interface UserBubbleProps {
   text: string;

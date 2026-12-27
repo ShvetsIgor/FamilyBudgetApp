@@ -19,15 +19,18 @@ import { learnKeyword } from '@/features/chat/parser/learning';
 
 import { parseChatMessage, ChatSessionChangedError } from '@/features/chat/services/parseChatMessage';
 import { fetchExpenseById, fetchMonthExpenses } from '@/features/expenses/services/expensesService';
-import { addListItems, deleteMessage, updateMessage } from '@/features/chat/services/messagesService';
+import { claimWaitingMessage, addListItems, deleteMessage, updateMessage } from '@/features/chat/services/messagesService';
+import { removeIncomeEntry, saveExpense } from '@/features/outbox/entries';
+import { getItem, pendingExpense, pendingIncome } from '@/features/outbox/outboxStorage';
+import { isConnectionError, isOffline, withLimit } from '@/shared/utils/connection';
 import { undoSavedExpense } from '@/features/chat/services/undoSavedExpense';
-import { deleteIncome, fetchIncomeById, fetchMonthIncome } from '@/features/income/services/incomeService';
+import { fetchIncomeById, fetchMonthIncome } from '@/features/income/services/incomeService';
 import { HomeScreen } from '@/features/home/components/HomeScreen';
 import { BudgetSummary } from '@/features/home/components/BudgetSummary';
 import { BottomSheet } from '@/features/home/components/BottomSheet';
 import { QuestionCard } from '@/features/home/components/QuestionCard';
 import { cardsUnderTheirItems } from '@/features/chat/services/listOrder';
-import { latestNotice, openQuestions, plainText, type HomeQuestion } from '@/features/home/openQuestions';
+import { latestNotice, openQuestions, plainText, waitingMessages, type HomeQuestion } from '@/features/home/openQuestions';
 import { needsPreviousMonth, recentDays } from '@/features/home/recentDays';
 import { HelpSheet } from '@/features/chat/components/HelpSheet';
 import { useClock } from '@/shared/hooks/useClock';
@@ -58,7 +61,6 @@ import { ReceiptCard } from '@/features/chat/components/BotCard/ReceiptCard';
 import { parseReceiptPhoto, readReceiptCard, saveReceipt, type ReceiptCardData } from '@/features/chat/services/receiptChat';
 import { compressReceiptPhoto } from '@/features/chat/services/receiptImage';
 import type { ReceiptGroup } from '@/features/ai/receiptParser/receipt';
-import { addExpense } from '@/features/expenses/services/expensesService';
 import { isAppManagedSavingsCategory } from '@/features/categories/policy/categoryPolicy';
 import { EnvelopesCard } from '@/features/chat/components/BotCard/EnvelopesCard';
 import { Typing } from '@/features/chat/components/Typing';
@@ -87,6 +89,9 @@ import { recordExpense, recordSplitExpense } from '@/features/expenses/store/sug
 async function findBookedEntry(userId: string, userMsgId: string) {
   const operation = await committedChatEntry(userId, userMsgId);
   if (!operation) return null;
+  const waiting = getItem(userId, operation.entryId);
+  if (waiting) return waiting.kind === 'expense'
+    ? { kind: 'expense' as const, entry: pendingExpense(waiting) } : { kind: 'income' as const, entry: pendingIncome(waiting) };
   if (operation.kind === 'income') {
     const entry = await fetchIncomeById(userId, operation.entryId);
     return entry && { kind: 'income' as const, entry };
@@ -94,10 +99,6 @@ async function findBookedEntry(userId: string, userMsgId: string) {
   const entry = await fetchExpenseById(userId, operation.entryId)
     .catch((err: Error) => { if (err.message === 'expense-not-found') return null; throw err; });
   return entry && { kind: 'expense' as const, entry };
-}
-
-function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
 }
 
 /** Long enough to notice a wrong category, short enough not to be in the way */
@@ -409,16 +410,26 @@ export default function HomePage() {
     release: () => { sendingRef.current = false; },
   }), []);
 
+  // The queue of messages written without a connection rests until then
+  const queuePausedUntilRef = useRef(0);
+  const readTriesRef = useRef(new Map<string, number>());
+  const claimingRef = useRef(false);
+  const droppedRef = useRef(new Set<string>());
+  const [readingQueue, setReadingQueue] = useState(false);
   // Built per call, not during render: the flow holds the send lock (a ref)
   const starterBotText = t('chat.starter.botText');
-  const starterFlow = useCallback(() => createStarterFlow({
+  const starterFlow = useCallback((patient = false) => createStarterFlow({
     currentUserId: () => appStore.getState().auth.user?.id,
     lock: sendLock,
     setTyping: (on) => { dispatch(setTyping(on)); },
     addMessage,
     updateMessage,
     addListItems,
-    parse: (text, uid, referenceDate) => parseChatMessage(text, { learned, userId: uid, language, referenceDate }),
+    parse: async (text, uid, referenceDate) => {
+      const outcome = await parseChatMessage(text, { learned, userId: uid, language, referenceDate, currency, patient });
+      if (outcome.kind === 'offline') queuePausedUntilRef.current = Date.now() + (outcome.retryAfterMs ?? 10_000);
+      return outcome;
+    },
     reply: replyToParsed,
     expenseCategories: () => appStore.getState().categories.expense,
     messages: () => appStore.getState().chat.messages,
@@ -430,7 +441,7 @@ export default function HomePage() {
     botText: starterBotText,
     failureText,
     multiIntro: (count) => t('chat.multi.intro', { n: count }),
-  }), [appStore, sendLock, dispatch, learned, language, replyToParsed, starterBotText, failureText, t]);
+  }), [appStore, sendLock, dispatch, learned, language, currency, replyToParsed, starterBotText, failureText, t]);
 
   const handleSend = useCallback(async (text: string) => {
     if (!userId || !categoriesReady || sendingRef.current) return;
@@ -477,9 +488,12 @@ export default function HomePage() {
     photoFailed: t('chat.receipt.photoFailed'),
     setupFirst: t('chat.receipt.setupFirst'),
     unconfirmed: t('chat.receipt.unconfirmed'),
+    offline: t('chat.receipt.offline'),
   };
   const handlePhoto = useCallback(async (file: File) => {
     if (!userId || !categoriesReady || sendingRef.current) return;
+    // The photo is not kept, so it cannot wait like a typed message does
+    if (isOffline()) { window.alert(receiptTexts.offline); return; }
     sendingRef.current = true;
     dispatch(setTyping(true));
     const botSays = (text: string) => addMessage({ userId, senderId: 'bot', kind: 'bot', status: 'saved', text });
@@ -522,7 +536,7 @@ export default function HomePage() {
     try {
       void updateMessage(userId, data.userMsgId, { status: 'saving' }).catch(() => {});
       const result = await saveReceipt({
-        userId, card: data, groups, language, addExpense,
+        userId, card: data, groups, language, addExpense: saveExpense,
         categories: appStore.getState().categories.expense,
       });
       if (result.status === 'saved') {
@@ -592,7 +606,7 @@ export default function HomePage() {
       void deleteMessage(userId, cardMsgId).catch(() => {});
     };
     try {
-      const booked = userMsgId ? await withTimeout(findBookedEntry(userId, userMsgId), 6_000) : null;
+      const booked = userMsgId ? await withLimit(findBookedEntry(userId, userMsgId), 6_000) : null;
       if (appStore.getState().auth.user?.id !== userId) return;
       if (booked) {
         dispatch(booked.kind === 'expense' ? prependExpense(booked.entry) : prependIncome(booked.entry));
@@ -781,7 +795,7 @@ export default function HomePage() {
       dispatch(setTyping(true));
       const errorText = t('common.error');
       try {
-        category = await withTimeout(addCategoryWithId(userId, 'unsorted', {
+        category = await withLimit(addCategoryWithId(userId, 'unsorted', {
           name: 'Unsorted',
           icon: 'box',
           color: '#475569',
@@ -869,17 +883,18 @@ export default function HomePage() {
   }, [userId, messages, clarifyContextFor, appStore, handleExpenseClarifyChip, handleIncomeClarifyChip]);
 
   /** Runs a message that never got a reply through the normal flow again. */
-  const retryParse = useCallback(async (userMsg: SerializableChatMessage) => {
+  const retryParse = useCallback(async (userMsg: SerializableChatMessage, queue?: { patient: boolean }) => {
     if (!userId || sendingRef.current) return;
     sendingRef.current = true;
     dispatch(setTyping(true));
+    setReadingQueue(!!queue);
     try {
-      await updateMessage(userId, userMsg.id, { status: 'pending' });
+      if (!queue) await updateMessage(userId, userMsg.id, { status: 'pending' });
       const again: SerializableChatMessage = { ...userMsg, status: 'pending' };
       // A purchase from a list was read already, and its short text has lost the date
       if (userMsg.derivedFrom && userMsg.parsed) await replyToParsed(userId, again, userMsg.parsed);
       // The day it was written, so «yesterday» still means that day
-      else await starterFlow().continueMessage(userId, again, toLocalDateKey(userMsg.createdAt));
+      else await starterFlow(queue?.patient).continueMessage(userId, again, userMsg.writtenOn ?? toLocalDateKey(userMsg.createdAt));
     } catch (err) {
       if (err instanceof ChatSessionChangedError || appStore.getState().auth.user?.id !== userId) return;
       console.error('chat retry failed', err);
@@ -887,6 +902,7 @@ export default function HomePage() {
     } finally {
       if (appStore.getState().auth.user?.id === userId) dispatch(setTyping(false));
       sendingRef.current = false;
+      setReadingQueue(false);
     }
   }, [userId, dispatch, starterFlow, replyToParsed, appStore, failureText]);
 
@@ -932,6 +948,41 @@ export default function HomePage() {
     }
   }, [userId, typing, messages, clock, retrySave]);
 
+  // Messages written without a connection: read one after another once there is
+  // one. `online` proves little, so a failed try is repeated, but not at once.
+  const offline = useAppSelector((s) => s.ui.isOffline);
+  const waiting = useMemo(() => waitingMessages(messages, clock), [messages, clock]);
+  useEffect(() => { queuePausedUntilRef.current = 0; readTriesRef.current.clear(); }, [offline]);
+  useEffect(() => {
+    if (offline || typing || !categoriesReady || sendingRef.current) return;
+    const next = waiting[0];
+    if (!userId || !next || claimingRef.current || Date.now() < queuePausedUntilRef.current) return;
+    claimingRef.current = true;
+    // Claimed first, so that no other device reads it too, and without locking the input line meanwhile
+    void claimWaitingMessage(userId, next.id).catch(() => false).then(async (claimed) => {
+      claimingRef.current = false;
+      if (appStore.getState().auth.user?.id !== userId) return;
+      if (!claimed) { queuePausedUntilRef.current = Date.now() + 10_000; return; }
+      // Taken back with × while it was being claimed
+      if (droppedRef.current.has(next.id)) await updateMessage(userId, next.id, { status: 'undone' }).catch(() => {});
+      // Something else was started meanwhile: back to the queue
+      else if (sendingRef.current) await updateMessage(userId, next.id, { status: 'waiting' }).catch(() => {});
+      else {
+        const tries = (readTriesRef.current.get(next.id) ?? 0) + 1;
+        readTriesRef.current.set(next.id, tries);
+        // After a few quiet tries the user is told what is wrong, like with any other message
+        await retryParse(next, { patient: tries <= 5 });
+      }
+    });
+    // `clock` brings it back after a pause
+  }, [userId, appStore, clock, offline, typing, categoriesReady, waiting, retryParse]);
+
+  const dropWaiting = useCallback((id: string) => {
+    if (!userId || sendingRef.current) return;
+    droppedRef.current.add(id);
+    void updateMessage(userId, id, { status: 'undone' }).catch(() => {});
+  }, [userId]);
+
   const handleOpenExpenseSplit = useCallback((context: ExpenseClarifyContext) => {
     if (!userId) return;
     // The card stays until the form saves, which settles it: leaving the form
@@ -958,6 +1009,7 @@ export default function HomePage() {
   ) => {
     if (!userId) return;
     const errorText = t('chat.undoFailed');
+    const offlineText = t('common.needsConnection');
     try {
       const recurring = await undoSavedExpense({
         userId, expenseId,
@@ -971,7 +1023,7 @@ export default function HomePage() {
       if (recurring) dispatch(updateRecurringItem(recurring));
     } catch (err) {
       console.error('chat undo failed', err);
-      window.alert(errorText);
+      window.alert(isConnectionError(err) ? offlineText : errorText);
     }
   }, [userId, appStore, dispatch, t]);
 
@@ -1008,6 +1060,7 @@ export default function HomePage() {
     // The line is off meanwhile: what is sent now would be dropped
     dispatch(setTyping(true));
     const errorText = t('chat.undoFailed');
+    const offlineText = t('common.needsConnection');
     setSavedBatch(null);
     // Undoing uncovers older replies; they are no news
     setKnownIds(new Set(messages.map((m) => m.id)));
@@ -1024,7 +1077,7 @@ export default function HomePage() {
           if (recurring) dispatch(updateRecurringItem(recurring));
         } else if (incomeId) {
           const income = appStore.getState().income.list.find((i) => i.id === incomeId) ?? await fetchIncomeById(userId, incomeId);
-          if (income) await deleteIncome(userId, income);
+          if (income) await removeIncomeEntry(userId, income);
           if (appStore.getState().auth.user?.id !== userId) return;
           dispatch(removeIncome(incomeId));
           if (userMsgId) await deleteMessage(userId, userMsgId).catch(() => {});
@@ -1034,7 +1087,7 @@ export default function HomePage() {
       }
     } catch (err) {
       console.error('home undo failed', err);
-      window.alert(errorText);
+      window.alert(isConnectionError(err) ? offlineText : errorText);
     } finally {
       if (appStore.getState().auth.user?.id === userId) dispatch(setTyping(false));
       sendingRef.current = false;
@@ -1208,6 +1261,7 @@ export default function HomePage() {
           onReload={() => { setReload((n) => n + 1); if (incomeFailed) dispatch(setIncomeStatus('idle')); }}
           question={reading ? null : card}
           progress={typing ? (reading ? t('home.reading', { text: lastUser!.text }) : t('home.working')) : null}
+          waiting={waiting} onDropWaiting={dropWaiting}
           notice={notice}
           prefill={prefill}
           undo={savedBatch && saved.length > 0 ? {
@@ -1216,7 +1270,7 @@ export default function HomePage() {
             onClose: () => setSavedBatch(null),
           } : null}
           onUndo={handleUndoBatch}
-          disabled={typing || !categoriesReady}
+          disabled={typing || !categoriesReady} keepTyping={readingQueue && categoriesReady}
           onSend={handleHomeSend}
           onPhoto={handleHomePhoto}
           onPlus={() => router.push('/expenses/new')}
@@ -1229,7 +1283,7 @@ export default function HomePage() {
 
   return (
     <>
-    {!isDesktop ? homeScreen() : <ChatScreen onSend={handleSend} onPhoto={handlePhoto} onPlus={() => router.push('/expenses/new')} disabled={typing || !categoriesReady}>
+    {!isDesktop ? homeScreen() : <ChatScreen onSend={handleSend} onPhoto={handlePhoto} onPlus={() => router.push('/expenses/new')} disabled={typing || !categoriesReady} keepTyping={readingQueue && categoriesReady}>
       {/* Pinned today hero */}
       <PinnedToday
         spent={displaySpent}
@@ -1279,6 +1333,9 @@ export default function HomePage() {
                     status={recovery === 'retry_parse' ? 'failed' : msg.status as UserBubbleStatus}
                     tail={tail}
                   />
+                  {msg.status === 'waiting' && (
+                    <p role="status" className="px-4 pb-1 text-right text-[12px] text-muted-foreground">{t('home.waitingTitle')}</p>
+                  )}
                   {canRetry && (
                     <div className="flex items-center justify-end gap-2 px-4 pb-1 text-[12px]" role="status">
                       <span className="text-muted-foreground">
@@ -1333,7 +1390,7 @@ export default function HomePage() {
                       icon={d.icon as string}
                       color={d.color as string}
                       title={translatedTitle}
-                      hint={d.hint as string | undefined}
+                      hint={[d.hint, entry?.pending && t(entry.pending === 'waiting' ? 'outbox.waiting' : 'outbox.notSent')].filter(Boolean).join(' · ') || undefined}
                       amount={amount}
                       currency={cardCurrency}
                       isIncome={(d.isIncome as boolean | undefined) ?? false}

@@ -15,6 +15,7 @@ import { getCurrencySymbol, formatAmount, parseLocalDate } from '@/shared/utils/
 import { useT } from '@/shared/hooks/useT';
 import { applyKey } from '@/features/expenses/hooks/useSplitEditor';
 import { addContributionWithExpense } from '@/features/savings/services/savingsExpenseService';
+import { entryErrorKey } from '@/features/outbox/entryError';
 import { recordSavedCard, buildEntryDateHint } from '@/features/chat/services/savedCardService';
 import { GoalIcon } from '@/features/savings/components/GoalIcon';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
@@ -101,8 +102,9 @@ export function FastSavingsEntry() {
       }
 
       goBack();
-    } catch {
+    } catch (error) {
       // Only the FINANCIAL write reaches here — re-enable retry.
+      window.alert(t(entryErrorKey(error)));
       setSaving(false);
     }
   }

@@ -7,6 +7,7 @@ import { CategoryIcon } from '@/features/categories/components/CategoryIcon';
 import { formatAmount } from '@/shared/utils/currency';
 import { useT } from '@/shared/hooks/useT';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
+import { PendingMark } from '@/features/outbox/PendingMark';
 import { paymentMethodIcon } from '@/shared/config/domainIcons';
 import type { SerializableIncome } from '@/shared/types';
 
@@ -67,6 +68,7 @@ export function IncomeCard({ income, onDelete, onEdit }: Props) {
             {income.privacy === 'secret' && (
               <Lock className="h-3 w-3 text-muted-foreground" strokeWidth={2.2} aria-label={t('expense.secret')} />
             )}
+            <PendingMark state={income.pending} />
           </p>
         </div>
       </div>

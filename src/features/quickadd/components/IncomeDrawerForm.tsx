@@ -6,7 +6,8 @@ import { ChevronDown } from 'lucide-react';
 import { useAppSelector, useAppDispatch } from '@/store/store';
 import { closeQuickAdd } from '@/features/quickadd/store/quickAddSlice';
 import { prependIncome } from '@/features/income/store/incomeSlice';
-import { addIncome } from '@/features/income/services/incomeService';
+import { newOperationId, saveIncome } from '@/features/outbox/entries';
+import { entryErrorKey } from '@/features/outbox/entryError';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { getCurrencySymbol, parseLocalDate } from '@/shared/utils/currency';
 import { MiniCalendar, toDateInput } from '@/shared/components/MiniCalendar';
@@ -47,6 +48,8 @@ export function IncomeDrawerForm({ accent }: { accent: string }) {
   const [dateStr, setDateStr] = useState(toDateInput(new Date()));
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
+  // One per entry: saving again after an error finds what the first try booked
+  const [operationId, setOperationId] = useState(newOperationId);
 
   const amountRef = useRef<HTMLInputElement>(null);
 
@@ -61,13 +64,14 @@ export function IncomeDrawerForm({ accent }: { accent: string }) {
     if (!user || amountNum <= 0 || saving || !selectedCat) return;
     setSaving(true);
     try {
-      const inc = await addIncome({
-        userId: user.id, currency, date: parseLocalDate(dateStr),
+      const inc = await saveIncome({
+        operationId, userId: user.id, currency, date: parseLocalDate(dateStr),
         method, privacy: 'regular',
         comment: normalizeName(comment) || undefined,
         amount: amountNum, categoryId,
       });
       dispatch(prependIncome(inc));
+      setOperationId(newOperationId());
       // Secondary chat-history write — must not undo the saved income or
       // block closing the drawer (a retry would duplicate the income).
       try {
@@ -87,8 +91,9 @@ export function IncomeDrawerForm({ accent }: { accent: string }) {
         console.error('chat card write failed (income already saved)', err);
       }
       dispatch(closeQuickAdd());
-    } catch {
+    } catch (error) {
       // Only the FINANCIAL write reaches here — re-enable retry.
+      window.alert(t(entryErrorKey(error)));
       setSaving(false);
     }
   }

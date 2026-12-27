@@ -97,7 +97,8 @@ describe('send on a zero-category account', () => {
   it('parses normally once a real category exists, and leaves «+» income alone', async () => {
     const h = harness({ categories: [cat('coffee')] });
     await h.flow.sendExpense('alice', 'coffee 20');
-    expect(h.deps.addMessage.mock.calls[0][0]).toMatchObject({ status: 'pending' });
+    // The server stamps it when it arrives, which offline can be another day
+    expect(h.deps.addMessage.mock.calls[0][0]).toMatchObject({ status: 'pending', writtenOn: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) });
     expect(h.deps.parse).toHaveBeenCalledWith('coffee 20', 'alice', undefined);
     expect(h.deps.reply).toHaveBeenCalledTimes(1);
 

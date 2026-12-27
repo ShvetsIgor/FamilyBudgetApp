@@ -9,7 +9,9 @@ import { useAppSelector, useAppDispatch } from '@/store/store';
 import { removeMessage as removeChatMessage } from '@/features/chat/store/chatSlice';
 import { MiniCalendar, toDateInput } from '@/shared/components/MiniCalendar';
 import { mergeExpenses, prependExpense, updateExpense as updateExpenseAction } from '@/features/expenses/store/expensesSlice';
-import { addExpense, fetchMonthExpenses, updateExpense } from '@/features/expenses/services/expensesService';
+import { fetchMonthExpenses } from '@/features/expenses/services/expensesService';
+import { changeExpense, newOperationId, saveExpense } from '@/features/outbox/entries';
+import { entryErrorKey } from '@/features/outbox/entryError';
 import { resolveExpensePrivacy } from '@/features/expenses/utils/expensePrivacy';
 import { mostUsedCategoryIds } from '@/features/expenses/utils/categoryFrequency';
 import { toLocalMonthKey } from '@/shared/utils/dateKey';
@@ -448,6 +450,9 @@ export function FastExpenseEntry({
     }
   }
 
+  // One per entry: saving again after an error finds what the first try booked
+  const [operationId, setOperationId] = useState(() => initialUserMsgId ? `chat-${initialUserMsgId}` : newOperationId());
+
   async function handleSave() {
     if (!user || totalNum <= 0 || saving) return;
     if (splitsOverflow) {
@@ -511,7 +516,7 @@ export function FastExpenseEntry({
     try {
       if (isEdit && initialExpense) {
         const category = activeExpCats.find((c) => c.id === effectiveCatId);
-        const updated = await updateExpense({
+        const updated = await changeExpense({
           ...base, id: initialExpense.id, previousExpense: initialExpense,
           cardDisplay: { language, category, folder: folderGroups.find((g) => g.id === category?.folderId) },
         });
@@ -519,8 +524,9 @@ export function FastExpenseEntry({
         // Back, not push: a new history entry would leave this form behind the entry
         goBack();
       } else {
-        const exp = await addExpense({ ...base, ...(initialUserMsgId ? { operationId: `chat-${initialUserMsgId}` } : {}) });
+        const exp = await saveExpense({ ...base, operationId });
         dispatch(prependExpense(exp));
+        setOperationId(newOperationId());
         haptic('success');
         const effectiveCat = activeExpCats.find((c) => c.id === effectiveCatId);
         dispatch(recordExpense({
@@ -584,7 +590,7 @@ export function FastExpenseEntry({
         })).catch(() => {});
       }
       window.alert(error instanceof Error && error.message === 'linked-expense-use-original-flow'
-        ? t('expenses.linkedEditError') : t('common.error'));
+        ? t('expenses.linkedEditError') : t(entryErrorKey(error)));
       // Only the FINANCIAL write reaches here — re-enable retry.
       setSaving(false);
     }

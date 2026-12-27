@@ -5,12 +5,15 @@ import { useAppDispatch, useAppSelector, useAppStore } from '@/store/store';
 import { fetchMonthExpenses } from '@/features/expenses/services/expensesService';
 import { syncMonthExpenses } from '@/features/expenses/store/expensesSlice';
 import { fetchMonthIncome } from '@/features/income/services/incomeService';
-import { loadCurrentMonthIncomes } from '@/features/income/services/incomeStartupService';
+import { isIncomeBookingDue, loadCurrentMonthIncomes } from '@/features/income/services/incomeStartupService';
 import { setIncomeStatus, syncMonthIncome } from '@/features/income/store/incomeSlice';
+import { knownIdsOf } from '@/shared/utils/syncMonth';
 import { toLocalDateKey, toLocalMonthKey } from '@/shared/utils/dateKey';
 
 /** Switching between two apps should not re-read the month every time. */
 const MIN_INTERVAL_MS = 15_000;
+/** The card of an entry made without a connection arrives before the entry itself: look again after these. */
+const LOOK_AGAIN_MS = [10_000, 40_000];
 /** A card older than this names an entry deleted long ago, not one still to load. */
 const CARD_MAX_AGE_MS = 2 * 24 * 60 * 60 * 1000;
 
@@ -28,6 +31,7 @@ export function useMonthRefresh() {
   const lastRef = useRef(0);
   const dayRef = useRef(toLocalDateKey(new Date()));
   const askedRef = useRef(new Set<string>());
+  const timersRef = useRef(new Set<ReturnType<typeof setTimeout>>());
 
   const refresh = useCallback(async () => {
     if (!userId) return;
@@ -43,14 +47,14 @@ export function useMonthRefresh() {
     const newDay = dayRef.current !== today;
     let bookingFailed = false;
     const current = () => appStore.getState().auth.user?.id === userId;
-    const expenseIds = state.expenses.list.map((entry) => entry.id);
-    const incomeIds = state.income.list.map((entry) => entry.id);
+    const expenseIds = knownIdsOf(state.expenses.list);
+    const incomeIds = knownIdsOf(state.income.list);
     await Promise.all([
       // From the server: a cached answer may lack entries, and they would vanish
       fetchMonthExpenses(userId, month, 'server')
         .then((list) => { if (current()) dispatch(syncMonthExpenses({ month, list, knownIds: expenseIds })); }),
-      (newDay
-        // A monthly salary may be due today
+      (newDay || isIncomeBookingDue(userId)
+        // A monthly salary may be due today, or could not be booked for lack of a connection
         ? loadCurrentMonthIncomes(userId, () => { bookingFailed = true; }, true)
         : fetchMonthIncome(userId, month, 'server'))
         .then((list) => {
@@ -96,7 +100,22 @@ export function useMonthRefresh() {
         && Date.now() - Date.parse(message.createdAt) < CARD_MAX_AGE_MS;
     });
     if (missing.length === 0) return;
-    missing.forEach((message) => askedRef.current.add((message.expenseId ?? message.incomeId)!));
-    void refresh();
+    const ids = missing.map((message) => (message.expenseId ?? message.incomeId)!);
+    ids.forEach((id) => askedRef.current.add(id));
+    const look = async (pauses: number[]) => {
+      await refresh();
+      const state = appStore.getState();
+      const here = new Set([...state.expenses.list, ...state.income.list].map((entry) => entry.id));
+      if (pauses.length === 0 || ids.every((id) => here.has(id))) return;
+      const timer = setTimeout(() => { timersRef.current.delete(timer); void look(pauses.slice(1)); }, pauses[0]);
+      timersRef.current.add(timer);
+    };
+    void look(LOOK_AGAIN_MS);
   }, [messages, appStore, refresh]);
+
+  // Another account, or signed out: nothing left to look for
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => { timers.forEach(clearTimeout); timers.clear(); };
+  }, [refresh]);
 }

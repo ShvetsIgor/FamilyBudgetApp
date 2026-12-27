@@ -8,8 +8,10 @@ import { useRouter } from 'next/navigation';
 import { format, parseISO } from 'date-fns';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 import { useAppSelector, useAppDispatch } from '@/store/store';
-import { removeExpense } from '@/features/expenses/store/expensesSlice';
-import { deleteExpense } from '@/features/expenses/services/expensesService';
+import { removeExpense, updateExpense } from '@/features/expenses/store/expensesSlice';
+import { removeExpenseEntry } from '@/features/outbox/entries';
+import { entryErrorKey } from '@/features/outbox/entryError';
+import { PendingNotice } from '@/features/outbox/PendingMark';
 import { updateRecurringItem } from '@/features/recurring/store/recurringSlice';
 import { fetchGoals } from '@/features/savings/services/savingsService';
 import { setGoals } from '@/features/savings/store/savingsSlice';
@@ -62,12 +64,12 @@ export default function ExpenseDetailPage({ params }: { params: Promise<{ id: st
     if (!user) return;
     if (!confirm(t('expense.confirmDelete'))) return;
     try {
-      const deletion = await deleteExpense(user.id, expense!);
+      const deletion = await removeExpenseEntry(user.id, expense!);
       dispatch(removeExpense(expense!.id));
       if (deletion.recurring) dispatch(updateRecurringItem(deletion.recurring));
       // The goal balance moved with the expense, and /savings only loads while idle
       if (expense!.goalId) void fetchGoals(user.id).then(goals => dispatch(setGoals(goals))).catch(() => {});
-    } catch { window.alert(t('common.error')); return; }
+    } catch (error) { window.alert(t(entryErrorKey(error))); return; }
 
     router.back();
   }
@@ -86,6 +88,8 @@ export default function ExpenseDetailPage({ params }: { params: Promise<{ id: st
           {t('expense.edit')}
         </button>
       </div>
+
+      <PendingNotice entry={expense} onRetry={() => dispatch(updateExpense({ ...expense, pending: 'waiting' }))} />
 
       {/* Amount card */}
       <div className="rounded-2xl border border-border bg-card p-6 flex flex-col items-center gap-3">

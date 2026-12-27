@@ -3,7 +3,7 @@ import {
   doc,
   getDoc,
   getDocs,
-  addDoc,
+  getDocsFromServer,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -12,6 +12,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
+import { acknowledged, isConnectionError } from '@/shared/utils/connection';
 import { toUpdatePayload } from '@/shared/lib/firestoreUpdate';
 import type { Category, CategoryFolder, CategoryType } from '@/shared/types';
 import {
@@ -43,7 +44,8 @@ export async function addCategory(userId: string, data: Omit<Category, 'id' | 'u
   const clean = Object.fromEntries(
     Object.entries({ ...data, userId }).filter(([, v]) => v !== undefined)
   );
-  const ref = await addDoc(colRef(userId, data.type), clean);
+  const ref = doc(colRef(userId, data.type));
+  await acknowledged(setDoc(ref, clean));
   // Spread data first, then override id/userId so callers cannot
   // accidentally null out the returned id by passing id: undefined.
   return { ...data, id: ref.id, userId };
@@ -53,7 +55,7 @@ export async function addCategoryWithId(userId: string, id: string, data: Omit<C
   const clean = Object.fromEntries(
     Object.entries({ ...data, userId }).filter(([, v]) => v !== undefined)
   );
-  await setDoc(doc(getDb(), 'categories', userId, data.type, id), clean);
+  await acknowledged(setDoc(doc(getDb(), 'categories', userId, data.type, id), clean));
   return { ...data, id, userId };
 }
 
@@ -169,6 +171,22 @@ export async function seedDefaultCategories(
     fetchFolders(userId, 'expense'),
     fetchFolders(userId, 'income'),
   ]);
+  const folderIds = new Set(existingIncFolders.map((f) => f.id));
+  const missingDefaults = existingIncome.length === 0
+    || DEFAULT_INCOME_FOLDER_SEEDS.some((f) => !folderIds.has(f.id))
+    || (!expenseLibraryMode && existingExpense.length === 0 && existingExpFolders.length === 0);
+  if (missingDefaults) {
+    // Without a connection «nothing there» may only mean «not on this device»,
+    // and the defaults share their ids with categories the user has renamed
+    const answer = await getDocsFromServer(colRef(userId, 'income')).catch((error) => {
+      if (isConnectionError(error)) return null;
+      throw error;
+    });
+    if (existingIncome.length === 0 && (!answer || !answer.empty)) {
+      throw Object.assign(new Error('categories-not-loaded'), { code: 'unavailable' });
+    }
+    if (!answer) return { expense: existingExpense, income: existingIncome, expenseFolders: existingExpFolders, incomeFolders: existingIncFolders };
+  }
   let wroteIncomeCategories = false;
   let wroteIncomeFolders = false;
   let migratedExpenseCategories = false;

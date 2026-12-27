@@ -113,7 +113,9 @@
     "historyHint": "The latest 100 messages. Record expenses on Home.",
     "addExpense": "Add Expense",
     "saved": "Saved",
-    "photoNotRead": "The photo was not read. Please take it again."
+    "photoNotRead": "The photo was not read. Please take it again.",
+    "waitingTitle": "Waiting for internet",
+    "waitingHint": "Once it is back, I'll read them and ask for the category."
   },
   "expense": {
     "amount": "Amount",
@@ -718,7 +720,8 @@
     "monthPartial": "Couldn’t refresh this month. Some entries may be missing.",
     "familyLoadPartial": "Couldn’t load data for {names}. Totals are incomplete.",
     "familyLoadFailed": "Couldn’t load family data.",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "needsConnection": "No connection to the server. Try again when there is internet."
   },
   "chat": {
     "edited": "edited",
@@ -933,7 +936,8 @@
       "photoFailed": "Couldn’t open the photo. Try another one or type the expense.",
       "setupFirst": "Categories come first: type any expense, for example “coffee 20”, and I’ll suggest a set. Then send the receipt again.",
       "unconfirmed": "Couldn’t confirm the save. Tap “Save” on the card again — it won’t be recorded twice.",
-      "edit": "Fix in the form"
+      "edit": "Fix in the form",
+      "offline": "Reading a receipt needs internet. Enter the amount with “+”: that is saved without it."
     },
     "undoFailed": "Couldn't undo. The expense is still there. Check your connection and try again."
   },
@@ -1002,5 +1006,18 @@
     "tabSavings": "To savings",
     "emptyTitle": "No categories yet",
     "emptyHint": "Create your first category to log an expense"
+  },
+  "outbox": {
+    "offline": "No internet. New entries are kept on this device and sent by themselves.",
+    "offlineWaiting": "No internet. Kept on this device: {n}. They will be sent by themselves.",
+    "waitingCount": "Waiting to be sent: {n}",
+    "refused": "Entries not sent: {n}",
+    "open": "Open",
+    "waiting": "waiting to be sent",
+    "notSent": "not sent",
+    "waitingHint": "This entry is kept on this device. It will be sent by itself once there is internet.",
+    "noCategoryHint": "Not sent: this category no longer exists. Edit the entry and choose another one.",
+    "refusedHint": "The server did not accept this entry. Try sending it again, edit it or delete it.",
+    "retry": "Send again"
   }
 }

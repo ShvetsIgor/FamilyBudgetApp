@@ -1,16 +1,20 @@
 import { getFirebaseAuth } from '@/shared/lib/firebase';
 import type { ParseResult } from '@/shared/types/message';
-import type { Language } from '@/shared/types';
+import type { Currency, Language } from '@/shared/types';
+import { isNoAnswer, isOffline } from '@/shared/utils/connection';
+import { toLocalDateKey } from '@/shared/utils/dateKey';
 import { parseMessage, type ParserContext } from '@/features/chat/parser/parse';
 import { detectMerchant } from '@/features/chat/parser/pipeline';
 import { PARSER_CURRENCIES } from '@/features/ai/expenseParser/schema';
-import { exactMerchant, type ChatExpenseDraft } from '@/features/chat/parser/merchantDraft';
+import { exactMerchant, parseMerchantDraft, type ChatExpenseDraft } from '@/features/chat/parser/merchantDraft';
 import { matchLearnedKeyword } from '@/features/chat/parser/keywordLearning';
 
 export type ChatParseOutcome = { kind: 'parsed'; parsed: ParseResult }
   /** Several separate purchases in one message, each still to be confirmed */
   | { kind: 'multi'; items: ParseResult[] }
   | { kind: 'clarification'; message: string }
+  /** Could not be read for now: keep the message and read it later, after `retryAfterMs` when that is known */
+  | { kind: 'offline'; retryAfterMs?: number }
   /** The account has no active expense category: the chat offers starter setup. */
   | { kind: 'needs_categories' };
 
@@ -41,6 +45,10 @@ function isUsableDraft(expense: ChatExpenseDraft | undefined): expense is ChatEx
  */
 export async function parseChatMessage(text: string, context: ParserContext & {
   userId: string; language: Language; referenceDate?: string;
+  /** The account's currency, for the shorthand understood without the server */
+  currency?: Currency;
+  /** From the queue written without a connection: nobody is looking, so trouble on the way means «later», not an answer */
+  patient?: boolean;
 }): Promise<ChatParseOutcome> {
   // Income still has its own explicit + workflow; slash commands are handled by the page.
   if (text.trimStart().startsWith('+')) return { kind: 'parsed', parsed: parseMessage(text, context) };
@@ -48,14 +56,21 @@ export async function parseChatMessage(text: string, context: ParserContext & {
   const unavailable = ru
     ? 'ИИ временно недоступен. Расход не сохранён. Попробуй позже или добавь его вручную через «+».'
     : 'AI is temporarily unavailable. Expense not saved. Try later or add it manually using “+”.';
+  /** «Shufersal 200» needs no AI; everything else waits for the connection. */
+  const withoutServer = (): ChatParseOutcome => {
+    const draft = context.currency
+      && parseMerchantDraft(text, context.currency, context.referenceDate ?? toLocalDateKey(new Date()));
+    return draft ? { kind: 'parsed', parsed: toChatParseResult(draft) } : { kind: 'offline' };
+  };
   const auth = getFirebaseAuth();
   const user = auth.currentUser;
   const assertSession = () => {
     if (!user || user.uid !== context.userId || auth.currentUser !== user) throw new ChatSessionChangedError();
   };
   assertSession();
+  if (isOffline()) return withoutServer();
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25_000);
+  const timeout = setTimeout(() => controller.abort(), context.patient ? 15_000 : 25_000);
   try {
     const token = await user!.getIdToken();
     assertSession();
@@ -67,6 +82,11 @@ export async function parseChatMessage(text: string, context: ParserContext & {
       }),
       signal: controller.signal, cache: 'no-store',
     });
+    if (context.patient && (response.status >= 500 || response.status === 429)) {
+      const seconds = Number(response.headers.get('Retry-After')) || 30;
+      // The daily limit is worth telling about; a busy minute is not
+      if (seconds <= 120) return { kind: 'offline', retryAfterMs: seconds * 1000 };
+    }
     const body = await response.json();
     assertSession();
     // A word the user taught leads the choice; a dictionary supermarket keeps its own memory
@@ -106,6 +126,9 @@ export async function parseChatMessage(text: string, context: ParserContext & {
   } catch (error) {
     assertSession();
     if (error instanceof ChatSessionChangedError) throw error;
+    // fetch reports a lost connection as a TypeError; a slow answer (AbortError) is the server's own trouble
+    if (error instanceof TypeError || isNoAnswer(error)) return withoutServer();
+    if (context.patient) return { kind: 'offline', retryAfterMs: 20_000 };
     return { kind: 'clarification', message: unavailable };
   } finally { clearTimeout(timeout); }
 }

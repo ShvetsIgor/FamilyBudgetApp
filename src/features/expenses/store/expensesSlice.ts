@@ -47,9 +47,11 @@ const expensesSlice = createSlice({
       state.list = state.list.filter((e) => !action.payload.includes(e.id));
     },
     mergeExpenses(state, action: PayloadAction<SerializableExpense[]>) {
-      const existing = new Set(state.list.map((e) => e.id));
-      const fresh = action.payload.filter((e) => !existing.has(e.id));
-      state.list = [...action.payload, ...state.list.filter((e) => !action.payload.find((f) => f.id === e.id))];
+      // An entry still being sent is newer here than whatever the read found
+      const pending = new Set(state.list.filter((e) => e.pending).map((e) => e.id));
+      const incoming = action.payload.filter((e) => !pending.has(e.id));
+      const ids = new Set(incoming.map((e) => e.id));
+      state.list = [...incoming, ...state.list.filter((e) => !ids.has(e.id))];
       state.status = 'ready';
     },
     /** Only entries still in the list: one deleted meanwhile must not return */

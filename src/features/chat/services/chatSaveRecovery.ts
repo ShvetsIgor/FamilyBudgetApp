@@ -1,5 +1,6 @@
 import { doc, getDoc } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
+import { getItem } from '@/features/outbox/outboxStorage';
 import type { SerializableChatMessage } from '@/shared/types/message';
 
 /**
@@ -43,13 +44,23 @@ export function chatRecoveryAction(
   return 'none';
 }
 
-/** User messages that a bot message follows — answered, whatever their stored status. */
+/**
+ * User messages that a bot message follows — answered, whatever their stored
+ * status. A bot message that names the one it answers is no answer to others:
+ * messages written offline are read one by one, long after the last of them.
+ */
 export function answeredMessageIds(messages: readonly SerializableChatMessage[]): Set<string> {
   const answered = new Set<string>();
   let botLater = false;
+  const named = (message: SerializableChatMessage) =>
+    (message.card?.data as { userMsgId?: string } | undefined)?.userMsgId ?? message.replyTo;
+  for (const message of messages) {
+    const id = message.kind === 'bot' ? named(message) : undefined;
+    if (id) answered.add(id);
+  }
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const message = messages[i];
-    if (message.kind === 'bot') botLater = true;
+    if (message.kind === 'bot') botLater ||= !named(message);
     else if (botLater) answered.add(message.id);
   }
   return answered;
@@ -60,10 +71,12 @@ export function chatOperationId(userMsgId: string): string {
   return `chat-${userMsgId}`;
 }
 
-/** The entry this message recorded, once that transaction has committed. */
+/** The entry this message recorded: once that transaction has committed, or as soon as it waits on this device to be sent. */
 export async function committedChatEntry(
   userId: string, userMsgId: string,
 ): Promise<{ kind: 'expense' | 'income'; entryId: string } | null> {
+  const waiting = getItem(userId, chatOperationId(userMsgId));
+  if (waiting) return waiting.deleted ? null : { kind: waiting.kind, entryId: waiting.id };
   const receipt = await getDoc(doc(getDb(), 'users', userId, 'entryOperations', chatOperationId(userMsgId)));
   return receipt.exists() ? receipt.data() as { kind: 'expense' | 'income'; entryId: string } : null;
 }

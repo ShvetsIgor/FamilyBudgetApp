@@ -12,6 +12,7 @@ import memoryReducer, { recordExpense, recordSplitExpense } from '@/features/exp
 
 vi.mock('@/features/expenses/services/expensesService', () => ({
   addExpense: vi.fn(),
+  validateExpenseInput: vi.fn(),
 }));
 
 vi.mock('@/features/income/services/incomeService', () => ({

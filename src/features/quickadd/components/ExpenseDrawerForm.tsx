@@ -6,7 +6,8 @@ import { ChevronDown } from 'lucide-react';
 import { useAppSelector, useAppDispatch } from '@/store/store';
 import { closeQuickAdd } from '@/features/quickadd/store/quickAddSlice';
 import { prependExpense } from '@/features/expenses/store/expensesSlice';
-import { addExpense } from '@/features/expenses/services/expensesService';
+import { newOperationId, saveExpense } from '@/features/outbox/entries';
+import { entryErrorKey } from '@/features/outbox/entryError';
 import { resolveExpensePrivacy } from '@/features/expenses/utils/expensePrivacy';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { getCurrencySymbol, parseLocalDate } from '@/shared/utils/currency';
@@ -62,6 +63,8 @@ export function ExpenseDrawerForm({ accent }: { accent: string }) {
   const [dateStr, setDateStr] = useState(toDateInput(new Date()));
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
+  // One per entry: saving again after an error finds what the first try booked
+  const [operationId, setOperationId] = useState(newOperationId);
   const [showCategoryEditor, setShowCategoryEditor] = useState(false);
   const [creatingCategory, setCreatingCategory] = useState(false);
   const language = useAppSelector((st) => st.ui.language);
@@ -125,8 +128,8 @@ export function ExpenseDrawerForm({ accent }: { accent: string }) {
 
     setSaving(true);
     try {
-      const exp = await addExpense({
-        userId: user.id, currency, date: parseLocalDate(dateStr),
+      const exp = await saveExpense({
+        operationId, userId: user.id, currency, date: parseLocalDate(dateStr),
         paymentMethod, tags: [],
         // Private category (main or split) → owner-only secret
         privacy: resolveExpensePrivacy({
@@ -138,6 +141,7 @@ export function ExpenseDrawerForm({ accent }: { accent: string }) {
         amount: totalNum, categoryId: effectiveCategoryId, splits: splitItems,
       });
       dispatch(prependExpense(exp));
+      setOperationId(newOperationId());
       // Feed the shared deterministic memory, same as mobile fast entry
       const effectiveCat = allCats.find((c) => c.id === effectiveCategoryId);
       dispatch(recordExpense({
@@ -175,8 +179,9 @@ export function ExpenseDrawerForm({ accent }: { accent: string }) {
         console.error('chat card write failed (expense already saved)', err);
       }
       dispatch(closeQuickAdd());
-    } catch {
+    } catch (error) {
       // Only the FINANCIAL write reaches here — re-enable retry.
+      window.alert(t(entryErrorKey(error)));
       setSaving(false);
     }
   }

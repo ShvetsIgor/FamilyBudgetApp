@@ -7,7 +7,10 @@ import type { Locale } from 'date-fns';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 import { useAppSelector, useAppDispatch, useAppStore } from '@/store/store';
 import { markExpensesSecret, removeExpense, prependExpense, syncMonthExpenses } from '@/features/expenses/store/expensesSlice';
-import { fetchLastExpenseMonth, fetchMonthExpenses, deleteExpense, restoreExpense, backfillPrivateCategoryExpenses, type ExpenseDeletion } from '@/features/expenses/services/expensesService';
+import { fetchLastExpenseMonth, fetchMonthExpenses, backfillPrivateCategoryExpenses } from '@/features/expenses/services/expensesService';
+import { removeExpenseEntry, restoreExpenseEntry, type EntryDeletion } from '@/features/outbox/entries';
+import { knownIdsOf } from '@/shared/utils/syncMonth';
+import { entryErrorKey } from '@/features/outbox/entryError';
 import { updateRecurringItem } from '@/features/recurring/store/recurringSlice';
 import { ExpenseCard } from '@/features/expenses/components/ExpenseCard';
 import { UpcomingBills } from '@/features/recurring/components/UpcomingBills';
@@ -97,7 +100,7 @@ export default function ExpensesPage() {
   const [undoItem, setUndoItem] = useState<{
     expense: SerializableExpense;
     timerId: ReturnType<typeof setTimeout>;
-    deletion: ExpenseDeletion;
+    deletion: EntryDeletion;
   } | null>(null);
   // The unmount cleanup needs the LATEST pending undo, so it reads a ref
   // rather than a captured value. The ref is written in an effect: assigning
@@ -118,7 +121,7 @@ export default function ExpensesPage() {
   // Other months live in the store too, so an entry added, corrected or
   // deleted meanwhile shows in the open list at once
   const loadMonth = useCallback(async (uid: string, month: string, source: ReadSource) => {
-    const knownIds = appStore.getState().expenses.list.map((e) => e.id);
+    const knownIds = knownIdsOf(appStore.getState().expenses.list);
     const list = await fetchMonthExpenses(uid, month, source);
     if (appStore.getState().auth.user?.id === uid) dispatch(syncMonthExpenses({
       month, list, knownIds, otherMonth: month !== currentMonth, partial: source === 'cache',
@@ -152,7 +155,7 @@ export default function ExpensesPage() {
     if (privateIds.size === 0) return;
     if (reduxExpenses.length === 0 || backfillRunning.current) return;
     backfillRunning.current = true;
-    backfillPrivateCategoryExpenses(user.id, reduxExpenses, privateIds)
+    backfillPrivateCategoryExpenses(user.id, reduxExpenses.filter((e) => !e.pending), privateIds)
       .catch(() => [])
       .then((fixedIds) => {
         backfillRunning.current = false;
@@ -437,7 +440,7 @@ export default function ExpensesPage() {
                           // Commit the delete to Firestore now. If the tab is
                           // closed before Undo fires, the row stays gone.
                           dispatch(removeExpense(e.id));
-                          deleteExpense(user.id, e)
+                          removeExpenseEntry(user.id, e)
                             .then((deletion) => {
                               if (deletion.recurring) dispatch(updateRecurringItem(deletion.recurring));
                               if (e.goalId) void fetchGoals(user.id).then(goals => dispatch(setGoals(goals))).catch(() => {});
@@ -445,9 +448,9 @@ export default function ExpensesPage() {
                               const timerId = setTimeout(() => setUndoItem(null), 5000);
                               setUndoItem({ expense: deletion.expense, deletion, timerId });
                             })
-                            .catch(() => {
+                            .catch((error) => {
                               dispatch(prependExpense(e));
-                              window.alert(t('common.error'));
+                              window.alert(t(entryErrorKey(error)));
                             });
                         }}
                       />
@@ -559,12 +562,12 @@ export default function ExpensesPage() {
               clearTimeout(undoItem.timerId);
               const { expense, deletion } = undoItem;
               setUndoItem(null);
-              restoreExpense(user.id, deletion).then(recurring => {
+              restoreExpenseEntry(user.id, deletion).then(({ expense: restored, recurring }) => {
                 // Written again just now; its old time would read as «untouched»
-                dispatch(prependExpense({ ...expense, updatedAt: new Date().toISOString() }));
+                dispatch(prependExpense({ ...(restored ?? expense), updatedAt: new Date().toISOString() }));
                 if (recurring) dispatch(updateRecurringItem(recurring));
                 if (expense.goalId) void fetchGoals(user.id).then(goals => dispatch(setGoals(goals))).catch(() => {});
-              }).catch(() => window.alert(t('common.error')));
+              }).catch((error) => window.alert(t(entryErrorKey(error))));
             }}
             className="shrink-0 rounded-xl bg-background/20 px-3 py-1.5 text-sm font-bold text-background hover:bg-background/30 transition-colors"
           >

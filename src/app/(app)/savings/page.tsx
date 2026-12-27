@@ -1,5 +1,6 @@
 'use client';
 
+import { isConnectionError } from '@/shared/utils/connection';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { format, parseISO, differenceInMonths } from 'date-fns';
@@ -520,7 +521,8 @@ function ContributeForm({ goal, currency, onSave, onCancel, t }: {
       // contributions map migration. Without this the form simply never closed
       // and the user was told nothing at all.
       const code = err instanceof Error ? err.message : '';
-      setError(code === 'goal-not-migrated' ? t('savings.contributeNotMigrated') : t('savings.contributeError'));
+      setError(code === 'goal-not-migrated' ? t('savings.contributeNotMigrated')
+        : isConnectionError(err) ? t('common.needsConnection') : t('savings.contributeError'));
     } finally {
       setSaving(false);
     }

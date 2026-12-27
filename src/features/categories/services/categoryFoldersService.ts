@@ -2,7 +2,6 @@ import {
   collection,
   doc,
   getDocs,
-  addDoc,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -11,6 +10,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
+import { acknowledged } from '@/shared/utils/connection';
 import { toUpdatePayload } from '@/shared/lib/firestoreUpdate';
 import type { CategoryFolder, CategoryType } from '@/shared/types';
 
@@ -28,7 +28,8 @@ export async function addFolder(userId: string, data: Omit<CategoryFolder, 'id' 
   const clean = Object.fromEntries(
     Object.entries({ ...data, userId }).filter(([, v]) => v !== undefined),
   );
-  const ref = await addDoc(foldersRef(userId, data.type), clean);
+  const ref = doc(foldersRef(userId, data.type));
+  await acknowledged(setDoc(ref, clean));
   // Spread data first, then override id/userId so callers cannot
   // accidentally null out the returned id by passing id: undefined.
   return { ...data, id: ref.id, userId };
@@ -42,7 +43,7 @@ export async function addFolderWithId(
   const clean = Object.fromEntries(
     Object.entries({ ...data, userId }).filter(([, v]) => v !== undefined),
   );
-  await setDoc(doc(getDb(), 'categoryFolders', userId, data.type, id), clean);
+  await acknowledged(setDoc(doc(getDb(), 'categoryFolders', userId, data.type, id), clean));
   return { ...data, id, userId };
 }
 

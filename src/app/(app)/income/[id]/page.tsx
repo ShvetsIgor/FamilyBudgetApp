@@ -5,8 +5,11 @@ import { useRouter } from 'next/navigation';
 import { format, parseISO } from 'date-fns';
 import { Search } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/store/store';
-import { removeIncome } from '@/features/income/store/incomeSlice';
-import { deleteIncome, fetchIncomeById } from '@/features/income/services/incomeService';
+import { removeIncomeEntry } from '@/features/outbox/entries';
+import { entryErrorKey } from '@/features/outbox/entryError';
+import { PendingNotice } from '@/features/outbox/PendingMark';
+import { removeIncome, updateIncome } from '@/features/income/store/incomeSlice';
+import { fetchIncomeById } from '@/features/income/services/incomeService';
 import { RecurringIncomeRepeat } from '@/features/income/components/RecurringIncomeRepeat';
 import { CategoryIcon, StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { paymentMethodIcon } from '@/shared/config/domainIcons';
@@ -55,9 +58,9 @@ export default function IncomeDetailPage({ params }: { params: Promise<{ id: str
   async function handleDelete() {
     if (!user || !income || !confirm(t(income.tags.includes('recurring') ? 'income.confirmDeleteRecurring' : 'income.confirmDelete'))) return;
     try {
-      await deleteIncome(user.id, income);
+      await removeIncomeEntry(user.id, income);
       dispatch(removeIncome(income.id));
-    } catch { window.alert(t('common.error')); return; }
+    } catch (error) { window.alert(t(entryErrorKey(error))); return; }
     router.back();
   }
 
@@ -74,6 +77,8 @@ export default function IncomeDetailPage({ params }: { params: Promise<{ id: str
           {t('income.edit')}
         </button>
       </div>
+
+      <PendingNotice entry={income} onRetry={() => dispatch(updateIncome({ ...income, pending: 'waiting' }))} />
 
       <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card p-6">
         {category && <CategoryIcon icon={category.icon} color={category.color} size="lg" />}

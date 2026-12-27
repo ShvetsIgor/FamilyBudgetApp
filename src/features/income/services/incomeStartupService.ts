@@ -3,13 +3,26 @@ import { getDb } from '@/shared/lib/firebase';
 import { readEntryPrivacy } from '@/shared/services/entryPrivacy';
 import { queueAddIncome, fetchMonthIncome } from './incomeService';
 import { fetchRecurringIncome, nextIncomeDueDate } from './recurringIncomeService';
+import { isConnectionError, isOffline, NeedsConnectionError } from '@/shared/utils/connection';
 import { toLocalDateKey, toLocalMonthKey } from '@/shared/utils/dateKey';
 
+/** Accounts whose last booking run got no answer from the server */
+const bookingDue = new Set<string>();
+export const isIncomeBookingDue = (userId: string) => bookingDue.has(userId);
+
 /** Each occurrence and the schedule advance commit together, even across devices. */
-export async function loadCurrentMonthIncomes(userId: string, onRecurringError: (error: unknown) => void = console.error, fromServer = false) {
+export async function loadCurrentMonthIncomes(userId: string, onError: (error: unknown) => void = console.error, fromServer = false) {
+  let unanswered = false;
+  const onRecurringError = (error: unknown) => {
+    if (isConnectionError(error)) unanswered = true;
+    onError(error);
+  };
   const today = toLocalDateKey(new Date());
   const recurring = await fetchRecurringIncome(userId).catch(error => { onRecurringError(error); return []; });
-  for (const item of recurring) {
+  // Booking needs the server, and trying without it only delays the list; `useMonthRefresh` books once it is back
+  const offline = isOffline();
+  if (offline && recurring.some((item) => item.isActive && item.nextDueDate <= today)) onRecurringError(new NeedsConnectionError());
+  for (const item of offline ? [] : recurring) {
     try {
       for (let n = 0; n < 120; n++) {
         const applied = await runTransaction(getDb(), async tx => {
@@ -39,5 +52,8 @@ export async function loadCurrentMonthIncomes(userId: string, onRecurringError: 
       }
     } catch (error) { onRecurringError(error); }
   }
+  // Offline the templates come from the device, which may not have all of them
+  if (unanswered || offline) bookingDue.add(userId);
+  else bookingDue.delete(userId);
   return fetchMonthIncome(userId, toLocalMonthKey(new Date()), fromServer ? 'server' : 'any');
 }

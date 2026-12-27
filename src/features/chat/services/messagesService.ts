@@ -9,12 +9,15 @@ import {
   orderBy,
   limit as fsLimit,
   onSnapshot,
+  runTransaction,
+  waitForPendingWrites,
   serverTimestamp,
   Timestamp,
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
+import { acknowledged, withLimit } from '@/shared/utils/connection';
 import type { SerializableChatMessage, ParseResult, BotCard, MessageStatus, ChatSaveAttempt } from '@/shared/types/message';
 
 function col(userId: string) {
@@ -40,25 +43,11 @@ function toSerializable(id: string, data: Record<string, unknown>): Serializable
     saveAttempt: data.saveAttempt as ChatSaveAttempt | undefined,
     derivedFrom: data.derivedFrom as string | undefined,
     receipt: data.receipt as boolean | undefined,
+    writtenOn: data.writtenOn as string | undefined,
+    replyTo: data.replyTo as string | undefined,
     createdAt: toISO(data.createdAt),
     updatedAt: data.updatedAt ? toISO(data.updatedAt) : undefined,
   };
-}
-
-/** How long a chat write may hold up the screen. */
-const ACK_TIMEOUT_MS = 4_000;
-
-/**
- * Firestore applies a write locally at once and sends it when it can, but its
- * promise settles only on the server's answer. Waiting for that without a
- * connection locked the input line and every question until the next one.
- */
-async function acknowledged(write: Promise<void>): Promise<void> {
-  write.catch(() => {}); // it may still fail after nobody is waiting
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, ACK_TIMEOUT_MS); });
-  try { await Promise.race([write, limit]); } finally { clearTimeout(timer); }
 }
 
 export interface AddMessageInput {
@@ -73,6 +62,8 @@ export interface AddMessageInput {
   card?: BotCard;
   derivedFrom?: string;
   receipt?: boolean;
+  writtenOn?: string;
+  replyTo?: string;
 }
 
 export function subscribeMessages(
@@ -137,6 +128,22 @@ export async function updateMessage(
   await acknowledged(updateDoc(doc(col(userId), messageId), stripUndef(clean) as typeof clean));
 }
 
+/**
+ * Takes a message written without a connection to be read, for one device
+ * only: every device with Home open sees it waiting. False: not here, or not yet.
+ */
+export async function claimWaitingMessage(userId: string, messageId: string): Promise<boolean> {
+  // Its own write may still be on the way
+  await withLimit(waitForPendingWrites(getDb()), 5_000).catch(() => {});
+  return withLimit(runTransaction(getDb(), async (tx) => {
+    const ref = doc(col(userId), messageId);
+    const snap = await tx.get(ref);
+    if (snap.data()?.status !== 'waiting') return false;
+    tx.update(ref, { status: 'pending', updatedAt: serverTimestamp() });
+    return true;
+  }), 8_000);
+}
+
 /** Delete a single chat message. Does not cascade — entity-side delete handlers own the cascade. */
 export async function deleteMessage(userId: string, messageId: string): Promise<void> {
   await acknowledged(deleteDoc(doc(col(userId), messageId)));
@@ -154,7 +161,7 @@ export async function addListItems(
   const createdAt = serverTimestamp();
   batch.update(doc(col(userId), listId), { status: 'saved', updatedAt: createdAt });
   batch.set(doc(col(userId), `${listId}-0`), {
-    userId, senderId: 'bot', kind: 'bot', status: 'saved', text: intro, createdAt,
+    userId, senderId: 'bot', kind: 'bot', status: 'saved', text: intro, replyTo: listId, createdAt,
   });
   const items = list.map(({ text, parsed }, index) => {
     // With its draft: «yesterday» was said once, for the whole list

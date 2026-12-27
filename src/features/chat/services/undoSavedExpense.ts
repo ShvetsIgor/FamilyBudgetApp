@@ -1,4 +1,5 @@
-import { deleteExpense, fetchExpenseById } from '@/features/expenses/services/expensesService';
+import { fetchExpenseById } from '@/features/expenses/services/expensesService';
+import { removeExpenseEntry } from '@/features/outbox/entries';
 import type { SerializableExpense, SerializableRecurringPayment } from '@/shared/types';
 import { deleteMessage } from './messagesService';
 
@@ -32,7 +33,7 @@ async function runUndo({ userId, expenseId, loaded, messageIds }: UndoInput) {
     if (error instanceof Error && error.message === 'expense-not-found') return null;
     throw error;
   });
-  const deletion = expense ? await deleteExpense(userId, expense) : null;
+  const deletion = expense ? await removeExpenseEntry(userId, expense) : null;
   // The money is settled by now; a leftover message must not read as a failed undo
   await Promise.all(messageIds.map((id) => deleteMessage(userId, id).catch(() => {})));
   return deletion?.recurring ?? null;

@@ -33,14 +33,14 @@ vi.mock('firebase/firestore', async (importOriginal) => {
 });
 vi.mock('@/features/income/services/recurringIncomeService', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/features/income/services/recurringIncomeService')>(),
-  fetchRecurringIncome: async () => [{ id: 'salary' }],
+  fetchRecurringIncome: async () => [{ id: 'salary', ...m.docs['recurringIncome/bob/items/salary'] }],
 }));
 vi.mock('@/features/income/services/incomeService', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/features/income/services/incomeService')>(),
   fetchMonthIncome: async () => [],
 }));
 
-import { loadCurrentMonthIncomes } from '@/features/income/services/incomeStartupService';
+import { isIncomeBookingDue, loadCurrentMonthIncomes } from '@/features/income/services/incomeStartupService';
 
 beforeEach(() => {
   const today = new Date();
@@ -62,4 +62,14 @@ it('books a due salary once, dated at local noon of its day', async () => {
   const date = (incomes[0].data.date as { toDate(): Date }).toDate();
   expect(toLocalDateKey(date)).toBe(toLocalDateKey(new Date()));
   expect(date.getHours()).toBe(12);
+});
+
+it('remembers a salary not booked for lack of a connection until it is', async () => {
+  const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  await loadCurrentMonthIncomes('bob', () => {});
+  expect(isIncomeBookingDue('bob')).toBe(true);
+  offline.mockRestore();
+  await loadCurrentMonthIncomes('bob', () => {});
+  expect(isIncomeBookingDue('bob')).toBe(false);
+  expect(m.sets.filter(s => s.path.startsWith('incomes/bob/items/'))).toHaveLength(1);
 });

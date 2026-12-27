@@ -10,6 +10,11 @@ import { setIncome } from '@/features/income/store/incomeSlice';
 import { setGoals } from '@/features/savings/store/savingsSlice';
 import { setRecurring } from '@/features/recurring/store/recurringSlice';
 import { setMessages } from '@/features/chat/store/chatSlice';
+import { isOffline, NeedsConnectionError } from '@/shared/utils/connection';
+import { doc, getDocFromServer } from 'firebase/firestore';
+import { getDb } from '@/shared/lib/firebase';
+import { outboxIdle } from '@/features/outbox/flushOutbox';
+import { clearOutbox } from '@/features/outbox/outboxStorage';
 import { clearMemory } from '@/features/expenses/store/suggestionMemorySlice';
 
 /**
@@ -40,6 +45,15 @@ export function DataCard() {
     setBusy(true);
     setMessage(null);
     try {
+      // Before anything is lost: the wipe itself needs the server
+      if (isOffline()) throw new NeedsConnectionError();
+      await getDocFromServer(doc(getDb(), 'users', userId));
+      // What waits on this device must not be sent behind the wipe's back
+      clearOutbox(userId);
+      await outboxIdle();
+      await resetUserDataExceptCategories(userId);
+      // Again, for a save that was given up on but still got through; costs next to nothing when all is gone
+      clearOutbox(userId);
       await resetUserDataExceptCategories(userId);
       dispatch(setExpenses([]));
       dispatch(setIncome([]));

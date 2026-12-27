@@ -15,6 +15,8 @@ import { addNotification, hydrateNotifications } from '@/features/notifications/
 import { fetchBudgets } from '@/features/budget/services/budgetService';
 import { fetchFamily, fetchFamilyMembers, fetchPendingInvite } from '@/features/family/services/familyService';
 import { checkFamilyActivity } from '@/features/family/services/familyActivityService';
+import { knownIdsOf } from '@/shared/utils/syncMonth';
+import { isConnectionError } from '@/shared/utils/connection';
 import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import { AppShell } from '@/shared/components/AppShell';
 import { LoadingScreen } from '@/shared/components/LoadingScreen';
@@ -142,11 +144,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (user && incomeStatus === 'idle') {
       const month = toLocalMonthKey(new Date());
-      const knownIds = appStore.getState().income.list.map((item) => item.id);
-      loadCurrentMonthIncomes(user.id, () => dispatch(addNotification({
-        kind: 'alert', title: t('income.recurringErrorTitle'), text: t('income.recurringError'),
-        createdAt: new Date().toISOString(), dedupeUnreadKind: true,
-      })))
+      const knownIds = knownIdsOf(appStore.getState().income.list);
+      loadCurrentMonthIncomes(user.id, (error) => {
+        // Nothing to fix: it is booked as soon as there is a connection
+        if (isConnectionError(error)) return;
+        dispatch(addNotification({
+          kind: 'alert', title: t('income.recurringErrorTitle'), text: t('income.recurringError'),
+          createdAt: new Date().toISOString(), dedupeUnreadKind: true,
+        }));
+      })
         // Another month may already be open on /income: only this one is replaced
         .then((list) => { if (appStore.getState().auth.user?.id === user.id) dispatch(syncMonthIncome({ month, list, knownIds })); })
         // Not «idle»: that would load again at once, for ever. Home offers a retry.

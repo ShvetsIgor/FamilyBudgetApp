@@ -13,7 +13,7 @@ vi.mock('firebase/firestore', () => ({
   doc: (_db: unknown, ...parts: string[]) => parts.join('/'),
   getDoc: vi.fn(async () => ({ exists: () => m.receipt, data: () => ({ kind: 'expense', entryId: 'e1' }) })),
 }));
-vi.mock('@/features/expenses/services/expensesService', () => ({ addExpense: vi.fn() }));
+vi.mock('@/features/expenses/services/expensesService', () => ({ addExpense: vi.fn(), validateExpenseInput: vi.fn() }));
 vi.mock('@/features/income/services/incomeService', () => ({ addIncome: vi.fn() }));
 vi.mock('@/features/chat/services/messagesService', () => ({ addMessage: vi.fn(), updateMessage: vi.fn() }));
 
@@ -54,7 +54,7 @@ function ctx(): BotContext {
   } as BotContext;
 }
 
-beforeEach(() => { vi.clearAllMocks(); m.receipt = false; });
+beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); m.receipt = false; });
 
 describe('chatRecoveryAction', () => {
   it('leaves fresh and finished messages alone', () => {
@@ -102,13 +102,22 @@ describe('respondToUserMessage save failures', () => {
   const confirmed = { amount: 20, categoryId: 'coffee', confidence: 'high' as const, confirmed: true };
 
   it('reports an unconfirmed expense save instead of a plain failure', async () => {
-    vi.mocked(addExpense).mockRejectedValueOnce(Object.assign(new Error('deadline'), { code: 'deadline-exceeded' }));
+    vi.mocked(addExpense).mockRejectedValueOnce(new Error('something unexpected'));
     const reply = await respondToUserMessage(userMsg(), confirmed, ctx());
     expect(reply.saveFailed).toBe(true);
     expect(reply.expense).toBeUndefined();
     expect(reply.messages[0].text).toContain('подтвердить');
     expect(vi.mocked(addExpense).mock.calls[0][0].operationId).toBe('chat-u-msg');
     expect(updateMessage).not.toHaveBeenCalledWith('u1', 'u-msg', expect.objectContaining({ status: 'saved' }));
+  });
+
+  it('keeps the expense on the device when the server does not answer', async () => {
+    vi.mocked(addExpense).mockRejectedValueOnce(Object.assign(new Error('deadline'), { code: 'deadline-exceeded' }));
+    const reply = await respondToUserMessage(userMsg(), confirmed, ctx());
+    expect(reply.saveFailed).toBeUndefined();
+    expect(reply.expense).toMatchObject({ id: 'chat-u-msg', pending: 'waiting', amount: 20 });
+    // Known as recorded at once, without asking the server
+    await expect(isChatOperationCommitted('u1', 'u-msg')).resolves.toBe(true);
   });
 
   it('does not recreate an entry the user deleted after it was saved', async () => {
@@ -149,6 +158,15 @@ describe('answered messages are never «not processed»', () => {
       userMsg({ id: 'last' }),
     ];
     expect([...answeredMessageIds(msgs)].sort()).toEqual(['a', 'c', 'd']);
+  });
+
+  it('the answer to one message is not taken for an answer to the others', () => {
+    const msgs = [
+      userMsg({ id: 'a' }), userMsg({ id: 'b' }), userMsg({ id: 'c' }),
+      { ...userMsg({ id: 'q' }), kind: 'bot' as const, card: { kind: 'clarify' as const, data: { userMsgId: 'a' } } },
+      { ...userMsg({ id: 'w' }), kind: 'bot' as const, replyTo: 'c' },
+    ];
+    expect([...answeredMessageIds(msgs)].sort()).toEqual(['a', 'c']);
   });
 });
 

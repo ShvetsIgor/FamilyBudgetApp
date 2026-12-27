@@ -6,7 +6,8 @@ import type { Currency } from './index';
  * `failed`: the write threw, so whether money was recorded is unknown until
  * the retry (same operation id, never a duplicate) or the receipt check says.
  */
-export type MessageStatus = 'pending' | 'saving' | 'saved' | 'clarifying' | 'undone' | 'failed';
+/** `waiting`: written without a connection, to be read as soon as there is one. */
+export type MessageStatus = 'pending' | 'waiting' | 'saving' | 'saved' | 'clarifying' | 'undone' | 'failed';
 
 /** The category a chat expense was being saved under — enough to retry it exactly. */
 export interface ChatSaveAttempt {
@@ -109,6 +110,10 @@ export interface SerializableChatMessage {
   derivedFrom?: string;
   /** A receipt photo was sent. The photo itself is never stored, so it cannot be re-parsed. */
   receipt?: boolean;
+  /** Local YYYY-MM-DD it was written on. `createdAt` is the server's: without a connection, the day it came back. */
+  writtenOn?: string;
+  /** On an answer in words: the message it answers. Cards name theirs themselves. */
+  replyTo?: string;
 
   status: MessageStatus;
   createdAt: string;

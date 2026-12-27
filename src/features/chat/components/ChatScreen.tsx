@@ -10,9 +10,10 @@ interface ChatScreenProps {
   onPlus?: () => void;
   onPhoto?: (file: File) => void;
   disabled?: boolean;
+  keepTyping?: boolean;
 }
 
-export function ChatScreen({ children, onSend, onPlus, onPhoto, disabled }: ChatScreenProps) {
+export function ChatScreen({ children, onSend, onPlus, onPhoto, disabled, keepTyping }: ChatScreenProps) {
   const C = useChatTokens();
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -40,7 +41,7 @@ export function ChatScreen({ children, onSend, onPlus, onPhoto, disabled }: Chat
         <div className="h-3" />
       </div>
 
-      <Composer showHelp onSend={onSend} onPlus={onPlus} onPhoto={onPhoto} disabled={disabled} />
+      <Composer showHelp onSend={onSend} onPlus={onPlus} onPhoto={onPhoto} disabled={disabled} keepTyping={keepTyping} />
     </div>
   );
 }

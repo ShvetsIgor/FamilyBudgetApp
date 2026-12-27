@@ -34,4 +34,6 @@ export const KIM = { email: 'kim@e2e.test', name: 'Kim' };
 export const LEO = { email: 'leo@e2e.test', name: 'Leo' };
 /** Purchases two years ago, three months ago and today, and an old income: the search must reach all of them. */
 export const MIA = { email: 'mia@e2e.test', name: 'Mia' };
+/** Records without a connection: a known shop, a form entry and an ordinary message. */
+export const NINA = { email: 'nina@e2e.test', name: 'Nina' };
 export const LEO_DECEMBER = new Date(new Date().getFullYear(), 11, 30, 12);

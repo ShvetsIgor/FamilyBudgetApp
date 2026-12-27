@@ -9,6 +9,7 @@
  * — the signal `UpdateBanner` listens for to offer «Обновить».
  */
 import { defaultCache } from '@serwist/next/worker';
+import { cacheScreens, createScreenHandler, dropOldScreens, screenMatcher } from './offlineScreens';
 import { Serwist, type PrecacheEntry, type SerwistGlobalConfig } from 'serwist';
 
 declare global {
@@ -20,7 +21,7 @@ declare global {
 declare const self: ServiceWorkerGlobalScope;
 
 /**
- * The worker serves this app's own shell. Nothing cross-origin passes through it.
+ * The worker serves this app's own shell (its screens: see `offlineScreens`). Nothing cross-origin passes through it.
  *
  * Serwist's default rules send every cross-origin GET through NetworkFirst with
  * a 10-second timeout and a cache. For Firestore that is doubly wrong: its Listen
@@ -34,15 +35,23 @@ self.addEventListener('fetch', (event) => {
   if (new URL(event.request.url).origin !== self.location.origin) event.stopImmediatePropagation();
 });
 
+// Named once: the build replaces exactly one mention with the list
+const manifest = self.__SW_MANIFEST;
+// Screens and the chunks they name must come from one build, hence the shared version
+const version = JSON.stringify(manifest ?? []);
+
 const serwist = new Serwist({
-  precacheEntries: self.__SW_MANIFEST,
+  precacheEntries: manifest,
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  runtimeCaching: defaultCache,
+  runtimeCaching: [{ matcher: screenMatcher, handler: createScreenHandler(version) }, ...defaultCache],
 });
 
 serwist.addEventListeners();
+
+self.addEventListener('install', (event) => { event.waitUntil(cacheScreens(version)); });
+self.addEventListener('activate', (event) => { event.waitUntil(dropOldScreens(version)); });
 
 /**
  * One-time migration off next-pwa.

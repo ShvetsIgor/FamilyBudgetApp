@@ -41,4 +41,8 @@ export const OLGA = { email: 'olga@e2e.test', name: 'Olga' };
 /** A family of their own for the limit: Pavel owns it and spent 300, Rita 120 and a hidden 400. */
 export const PAVEL = { email: 'pavel@e2e.test', name: 'Pavel' };
 export const RITA = { email: 'rita@e2e.test', name: 'Rita' };
+/** Four months of purchases before January and a cafe limit that is nearly used up in it. */
+export const SARA = { email: 'sara@e2e.test', name: 'Sara' };
+/** Purchases of three months ago with their chat cards: a renamed category must be renamed there too. */
+export const TARA = { email: 'tara@e2e.test', name: 'Tara' };
 export const LEO_DECEMBER = new Date(new Date().getFullYear(), 11, 30, 12);

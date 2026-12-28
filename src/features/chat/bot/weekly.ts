@@ -2,7 +2,7 @@ import { getISOWeek, startOfWeek, endOfWeek, format, parseISO } from 'date-fns';
 import { getDateFnsLocale } from '@/shared/utils/dateLocale';
 import { store } from '@/store/store';
 import { addNotification } from '@/features/notifications/store/notificationsSlice';
-import { getPresetDisplayName } from '@/features/categories/config/categoryLabels';
+import { categoryName } from '@/features/categories/config/categoryLabels';
 import { spentByCategory } from '@/features/budget/utils/envelopes';
 import type { DigestContext } from './context';
 import { makeT } from '@/shared/utils/makeT';
@@ -47,11 +47,7 @@ export function buildWeeklyCard(ctx: DigestContext, now: Date): WeeklyCardData {
     return d.charAt(0).toUpperCase() + d.slice(1);
   };
   const { currency, categoriesById, language } = ctx;
-  const catDisplayName = (catId: string, fallback?: string | null): string => {
-    const preset = getPresetDisplayName(catId, language);
-    if (preset) return preset;
-    return fallback ?? bt.cat('Other');
-  };
+  const catDisplayName = (catId: string) => categoryName(categoriesById.get(catId), language, catId);
 
   const symMap: Record<string, string> = { ILS: '₪', USD: '$', CAD: 'CA$', RUB: '₽' };
   const sym = symMap[currency] ?? currency;
@@ -86,7 +82,7 @@ export function buildWeeklyCard(ctx: DigestContext, now: Date): WeeklyCardData {
   const envelopes: WeeklyEnvelope[] = Object.entries(limits)
     .map(([catId, monthLimit]) => {
       const cat = categoriesById.get(catId);
-      return { name: catDisplayName(catId, cat?.name), icon: cat?.icon ?? 'box', color: cat?.color ?? '#E07A5F', spent: catSpent[catId] ?? 0, limit: Math.round(monthLimit / 4) };
+      return { name: catDisplayName(catId), icon: cat?.icon ?? 'box', color: cat?.color ?? '#E07A5F', spent: catSpent[catId] ?? 0, limit: Math.round(monthLimit / 4) };
     })
     .sort((a, b) => b.spent - a.spent)
     .slice(0, 5);
@@ -112,8 +108,7 @@ export function buildWeeklyCard(ctx: DigestContext, now: Date): WeeklyCardData {
   let mostFrequent = '—';
   if (Object.keys(catCount).length > 0) {
     const topId = Object.entries(catCount).sort((a, b) => b[1] - a[1])[0][0];
-    const topCat = categoriesById.get(topId);
-    mostFrequent = `${catDisplayName(topId, topCat?.name)} ×${catCount[topId]}`;
+    mostFrequent = `${catDisplayName(topId)} ×${catCount[topId]}`;
   }
 
   return { weekNum, weekRange, totalSpent, totalBudget, saved, savingsGoalName, envelopes, bestDay, worstDay, mostFrequent, currency: sym };

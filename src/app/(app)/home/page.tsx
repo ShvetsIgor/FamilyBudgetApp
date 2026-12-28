@@ -18,7 +18,7 @@ import { extractLearnableKeyword } from '@/features/chat/parser/keywordLearning'
 import { learnKeyword } from '@/features/chat/parser/learning';
 
 import { parseChatMessage, ChatSessionChangedError } from '@/features/chat/services/parseChatMessage';
-import { fetchExpenseById, fetchMonthExpenses } from '@/features/expenses/services/expensesService';
+import { fetchExpenseById, fetchMonthExpenses, readMonthExpenses } from '@/features/expenses/services/expensesService';
 import { claimWaitingMessage, addListItems, deleteMessage, updateMessage } from '@/features/chat/services/messagesService';
 import { removeIncomeEntry, saveExpense } from '@/features/outbox/entries';
 import { getItem, pendingExpense, pendingIncome } from '@/features/outbox/outboxStorage';
@@ -30,6 +30,8 @@ import { BudgetSummary } from '@/features/home/components/BudgetSummary';
 import { BottomSheet } from '@/features/home/components/BottomSheet';
 import { QuestionCard } from '@/features/home/components/QuestionCard';
 import { cardsUnderTheirItems } from '@/features/chat/services/listOrder';
+import { liveCardData, liveChips, liveEnvelopes } from '@/features/chat/services/liveCard';
+import { useCardCatalog } from '@/features/chat/hooks/useCardCatalog';
 import { latestNotice, openQuestions, plainText, waitingMessages, type HomeQuestion } from '@/features/home/openQuestions';
 import { needsPreviousMonth, recentDays } from '@/features/home/recentDays';
 import { HelpSheet } from '@/features/chat/components/HelpSheet';
@@ -56,7 +58,7 @@ import { BotBubble, BotCardBubble } from '@/features/chat/components/BotBubble';
 import { UserBubble, type UserBubbleStatus } from '@/features/chat/components/UserBubble';
 import { answeredMessageIds, chatRecoveryAction, committedChatEntry, isChatOperationCommitted } from '@/features/chat/services/chatSaveRecovery';
 import { SavedCard } from '@/features/chat/components/BotCard/SavedCard';
-import { ClarifyCard } from '@/features/chat/components/BotCard/ClarifyCard';
+import { ClarifyCard, type ClarifyChip } from '@/features/chat/components/BotCard/ClarifyCard';
 import { ReceiptCard } from '@/features/chat/components/BotCard/ReceiptCard';
 import { parseReceiptPhoto, readReceiptCard, saveReceipt, type ReceiptCardData } from '@/features/chat/services/receiptChat';
 import { compressReceiptPhoto } from '@/features/chat/services/receiptImage';
@@ -264,12 +266,12 @@ export default function HomePage() {
   const [reload, setReload] = useState(0);
   useEffect(() => {
     if (!userId) return;
-    fetchMonthExpenses(userId, monthStr)
-      .then((list) => {
+    readMonthExpenses(userId, monthStr)
+      .then(({ list, complete }) => {
         if (appStore.getState().auth.user?.id !== userId) return;
         dispatch(mergeExpenses(list));
         setMonthLoadedFor(userId);
-        dispatch(setMonthLoaded(monthStr));
+        dispatch(setMonthLoaded({ month: monthStr, complete }));
         setLoadFailed(false);
       })
       .catch(() => { if (appStore.getState().auth.user?.id === userId) setLoadFailed(true); });
@@ -1028,12 +1030,8 @@ export default function HomePage() {
   }, [userId, appStore, dispatch, t]);
 
   const groups = groupByDay(cardsUnderTheirItems(messages));
-  // Cards written before edits were carried into the chat still hold the old
-  // amount; where the entry itself is loaded, its money is the truth.
-  const loadedEntries = useMemo(
-    () => new Map([...allExpenses, ...allIncomes].map((entry) => [entry.id, entry])),
-    [allExpenses, allIncomes],
-  );
+  // The phone's Home shows no cards of earlier months
+  const cardCatalog = useCardCatalog(messages, isDesktop);
   const answeredIds = useMemo(() => answeredMessageIds(messages), [messages]);
 
   // ── The phone's Home ─────────────────────────────────────────────────────
@@ -1196,7 +1194,7 @@ export default function HomePage() {
     const d = question.card.card!.data as Record<string, unknown>;
     // A category archived since the card was written cannot take the expense
     const active = new Set((d.isIncome ? allIncomeCats : allExpenseCats).filter((c) => !c.archived).map((c) => c.id));
-    const chips = ((d.chips as { id: string; name: string; icon: string; color: string }[] | undefined) ?? []).filter((chip) => active.has(chip.id));
+    const chips = liveChips(d.chips as ClarifyChip[], d.isIncome ? allIncomeCats : allExpenseCats, language).filter((chip) => active.has(chip.id));
     const dated = {
       parsedDate: d.parsedDate as string | undefined,
       parsedDateLabel: d.parsedDateLabel as string | undefined,
@@ -1244,7 +1242,7 @@ export default function HomePage() {
     const failed = (loadFailed && !monthKnown) || incomeFailed;
     // An older question steps aside while the new message is being read
     const reading = typing && lastUser?.status === 'pending';
-    const saved = undoTargets.map((m) => m.card!.data as Record<string, unknown>);
+    const saved = undoTargets.map((m) => liveCardData(m.card!.data as Record<string, unknown>, cardCatalog, m.updatedAt));
     const describeSaved = (d: Record<string, unknown>) => {
       const title = t.cat(d.title as string);
       const category = d.catName ? t.cat(d.catName as string) : null;
@@ -1361,13 +1359,13 @@ export default function HomePage() {
             if (msg.card?.kind === 'envelopes') {
               return (
                 <BotCardBubble key={msg.id} tail={tail}>
-                  <EnvelopesCard data={msg.card.data as EnvelopesCardData} />
+                  <EnvelopesCard data={liveEnvelopes(msg.card.data as EnvelopesCardData, expenseCats, language)} />
                 </BotCardBubble>
               );
             }
 
             if (msg.card?.kind === 'saved') {
-              const d = msg.card.data as Record<string, unknown>;
+              const d = liveCardData(msg.card.data as Record<string, unknown>, cardCatalog, msg.updatedAt);
               const groupName = d.groupName as string | null | undefined;
               const catName = d.catName as string | null | undefined;
               const translatedTitle = groupName && catName && catName !== groupName
@@ -1376,10 +1374,8 @@ export default function HomePage() {
               const savedExpenseId = d.expenseId as string | undefined;
               const savedUserMsgId = d.userMsgId as string | undefined;
               const savedIncomeId = d.incomeId as string | undefined;
-              const entry = loadedEntries.get(savedExpenseId ?? savedIncomeId ?? '');
+              const entry = cardCatalog.entries.get(savedExpenseId ?? savedIncomeId ?? '');
               const entryPath = savedExpenseId ? `/expenses/${savedExpenseId}` : savedIncomeId ? `/income/${savedIncomeId}` : null;
-              const amount = entry?.amount ?? (d.amount as number);
-              const cardCurrency = entry ? getCurrencySymbol(entry.currency) : (d.currency as string);
               const undoHandler = savedExpenseId && savedUserMsgId
                 ? () => handleUndo(msg.id, savedUserMsgId, savedExpenseId)
                 : undefined;
@@ -1391,10 +1387,10 @@ export default function HomePage() {
                       color={d.color as string}
                       title={translatedTitle}
                       hint={[d.hint, entry?.pending && t(entry.pending === 'waiting' ? 'outbox.waiting' : 'outbox.notSent')].filter(Boolean).join(' · ') || undefined}
-                      amount={amount}
-                      currency={cardCurrency}
+                      amount={d.amount as number}
+                      currency={d.currency as string}
                       isIncome={(d.isIncome as boolean | undefined) ?? false}
-                      edited={d.edited === true || amount !== d.amount}
+                      edited={d.edited === true}
                       onOpen={entryPath ? () => router.push(entryPath) : undefined}
                     />
                   </BotCardBubble>
@@ -1481,7 +1477,7 @@ export default function HomePage() {
                       amount={context.amount}
                       currency={(d.currency as string | undefined) ?? getCurrencySymbol(currency)}
                       dateLabel={context.parsedDate ? format(parseISO(context.parsedDate), 'd MMM yyyy', { locale: dateFnsLocale }) : undefined}
-                      chips={d.chips as { id: string; name: string; icon: string; color: string }[]}
+                      chips={liveChips(d.chips as ClarifyChip[], allExpenseCats, language)}
                       unknownNote={context.parsedNote}
                       storeName={context.storeName}
                       isRepeat={Boolean(d.isRepeat)}
@@ -1510,7 +1506,7 @@ export default function HomePage() {
                   <ClarifyCard
                     amount={d.amount as number}
                     currency={(d.currency as string | undefined) ?? '₪'}
-                    chips={d.chips as { id: string; name: string; icon: string; color: string }[]}
+                    chips={liveChips(d.chips as ClarifyChip[], allIncomeCats, language)}
                     unknownNote={d.parsedNote as string | undefined}
                     categories={allIncomeCats}
                     busy={typing}

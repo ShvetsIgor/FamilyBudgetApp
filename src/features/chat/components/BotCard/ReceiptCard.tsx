@@ -82,7 +82,7 @@ export function ReceiptCard({ data, categories, folders, busy, onSave, onEdit, o
                 onClick={() => { haptic('tap'); setPickerFor(i); }}
                 disabled={saving}
                 aria-label={category
-                  ? t('chat.receipt.changeCategory', { name: category.name })
+                  ? t('chat.receipt.changeCategory', { name: t.cat(category.name) })
                   : t('chat.receipt.chooseCategory')}
                 className="flex min-h-11 w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-all active:scale-[.99] disabled:opacity-60"
                 style={{
@@ -95,7 +95,7 @@ export function ReceiptCard({ data, categories, folders, busy, onSave, onEdit, o
                   : <span className="h-6 w-6 shrink-0 rounded-full border-2 border-dashed" style={{ borderColor: C.primary }} />}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-extrabold" style={{ color: category ? C.fg : C.primary }}>
-                    {category?.name ?? (group.categoryId === null && group.names.length === 0
+                    {category ? t.cat(category.name) : (group.categoryId === null && group.names.length === 0
                       ? t('chat.receipt.unrecognized') : t('chat.receipt.chooseCategory'))}
                   </span>
                   {group.names.length > 0 && (

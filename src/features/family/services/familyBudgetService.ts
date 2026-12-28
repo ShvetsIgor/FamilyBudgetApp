@@ -1,3 +1,4 @@
+import { findStandardCategory } from '@/features/categories/utils/libraryLookup';
 import { doc, getDoc, updateDoc, deleteField } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
 import { fetchSharedMonthExpenses, fetchSharedExpensesInRange } from '@/features/expenses/services/expensesService';
@@ -198,7 +199,7 @@ export async function fetchFamilyGoals(members: UserProfile[]): Promise<FamilyGo
 export interface FamilyAnalyticsData {
   byMonth: { name: string; expenses: number; income: number }[];
   byMember: { memberId: string; memberName: string; total: number }[];
-  topCategories: { key: string; name: string; icon: string; color: string; total: number }[];
+  topCategories: { key: string; presetId?: string; name: string; icon: string; color: string; total: number }[];
   totalSpent: number;
   totalIncome: number;
   /** Per-currency spent/income — never summed across currencies. */
@@ -255,7 +256,8 @@ export async function fetchFamilyAnalytics(
 
   const monthAgg = new Map(monthKeys.map((k) => [k, { name: k.slice(5), expenses: 0, income: 0 }]));
   const byMember: FamilyAnalyticsData['byMember'] = [];
-  const catTotals = new Map<string, { total: number; memberId: string }>();
+  // By owner AND category: a standard category has one id in every account, and its own name in each
+  const catTotals = new Map<string, { total: number; memberId: string; categoryId: string }>();
 
   for (const { member, expenses, incomes } of perMember) {
     let memberTotal = 0;
@@ -266,9 +268,10 @@ export async function fetchFamilyAnalytics(
       // wrong month (the range queries themselves are local-time based).
       monthAgg.get(toLocalMonthKey(e.date)) && (monthAgg.get(toLocalMonthKey(e.date))!.expenses += e.amount);
       memberTotal += e.amount;
-      const cur = catTotals.get(e.categoryId);
+      const key = familyCategoryKey(member.id, e.categoryId);
+      const cur = catTotals.get(key);
       if (cur) cur.total += e.amount;
-      else catTotals.set(e.categoryId, { total: e.amount, memberId: member.id });
+      else catTotals.set(key, { total: e.amount, memberId: member.id, categoryId: e.categoryId });
     }
     for (const i of incomes) {
       if (i.currency !== primaryCurrency) continue;
@@ -282,21 +285,25 @@ export async function fetchFamilyAnalytics(
   const totalIncome = incomeByCurrency.find((g) => g.currency === primaryCurrency)?.total ?? 0;
 
   const meta: Record<string, FamilyCategoryMeta> = {};
-  for (const c of selfCategories) meta[c.id] = { name: c.name, icon: c.icon, color: c.color };
+  for (const c of selfCategories) meta[familyCategoryKey(selfId, c.id)] = { name: c.name, icon: c.icon, color: c.color };
   await resolveForeignCategories(
-    [...catTotals.entries()].filter(([catId]) => !meta[catId]).map(([catId, v]) => [catId, v.memberId] as [string, string]),
+    [...catTotals.values()].filter((v) => v.memberId !== selfId).map((v) => [v.categoryId, v.memberId] as [string, string]),
     'expense',
     meta,
   );
 
-  const byName = new Map<string, { name: string; icon: string; color: string; total: number }>();
-  for (const [catId, v] of catTotals) {
-    const m = meta[catId];
+  // One bar per name; a standard name counts as the same one in every language
+  const byName = new Map<string, { presetId?: string; name: string; icon: string; color: string; total: number }>();
+  for (const [categoryKey, v] of catTotals) {
+    const m = meta[categoryKey];
     const name = m?.name ?? '—';
-    const key = name.toLowerCase();
+    const standard = findStandardCategory('expense', { id: v.categoryId, name });
+    const key = (standard?.name ?? name).toLowerCase();
     const cur = byName.get(key);
-    if (cur) cur.total += v.total;
-    else byName.set(key, { name, icon: m?.icon ?? 'box', color: m?.color ?? '#8AA9D6', total: v.total });
+    if (cur) {
+      cur.total += v.total;
+      if (standard && cur.name !== name) cur.name = standard.name; // the screen translates it
+    } else byName.set(key, { presetId: standard?.id, name, icon: m?.icon ?? 'box', color: m?.color ?? '#8AA9D6', total: v.total });
   }
   const topCategories = [...byName.entries()]
     .map(([key, v]) => ({ key, ...v }))

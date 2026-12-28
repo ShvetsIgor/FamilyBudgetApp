@@ -6,7 +6,7 @@ import { saveExpense, saveIncome } from '@/features/outbox/entries';
 import { updateMessage } from '@/features/chat/services/messagesService';
 import { chatOperationId } from '@/features/chat/services/chatSaveRecovery';
 import { extractLearnableKeyword } from '@/features/chat/parser/keywordLearning';
-import { getPresetDisplayName } from '@/features/categories/config/categoryLabels';
+import { categoryName } from '@/features/categories/config/categoryLabels';
 import type { SerializableChatMessage, ParseResult } from '@/shared/types/message';
 import type { BotContext } from './context';
 import { makeT } from '@/shared/utils/makeT';
@@ -123,7 +123,7 @@ export async function respondToUserMessage(
         .filter(Boolean)
         .map((c) => ({
           id: c!.id,
-          name: getPresetDisplayName(c!.id, ctx.language) ?? c!.name,
+          name: categoryName(c, ctx.language),
           icon: c!.icon,
           color: c!.color,
         }));
@@ -176,7 +176,7 @@ export async function respondToUserMessage(
     await updateMessage(userId, userMsg.id, { status: 'saved', incomeId: income.id });
 
     const catName = incomeCat
-      ? (getPresetDisplayName(incomeCat.id, ctx.language) ?? incomeCat.name)
+      ? categoryName(incomeCat, ctx.language)
       : (ctx.language === 'ru' ? 'Доход' : 'Income');
     const _now = new Date();
     const todayStr = toLocalDateKey(_now);
@@ -253,9 +253,9 @@ export async function respondToUserMessage(
     // A retry returns the entry the FIRST attempt committed — if the user
     // picked another chip meanwhile, the card must show what was really saved.
     const saved = categoriesById.get(expense.categoryId) ?? category;
-    const categoryName = getPresetDisplayName(saved.id, ctx.language) ?? saved.name;
+    const savedName = categoryName(saved, ctx.language);
     const folder = saved.folderId ? foldersById.get(saved.folderId) : undefined;
-    const folderName = folder ? (getPresetDisplayName(folder.id, ctx.language) ?? folder.name) : null;
+    const folderName = folder ? categoryName(folder, ctx.language) : null;
     const todayStr = toLocalDateKey(new Date());
     const dateHint = parsed.date && parsed.date !== todayStr
       ? formatDayMonth(parseISO(parsed.date), getDateFnsLocale(ctx.language))
@@ -267,15 +267,15 @@ export async function respondToUserMessage(
     return {
       messages: [
         makeBotMsg(userId, {
-          text: `${sym}\u202F${parsed.amount} · ${parsed.storeName ?? categoryName}`,
+          text: `${sym}\u202F${parsed.amount} · ${parsed.storeName ?? savedName}`,
           expenseId: expense.id,
           card: {
             kind: 'saved',
             data: {
               icon: saved.icon,
               color: saved.color,
-              title: parsed.storeName ?? categoryName,
-              catName: categoryName,
+              title: parsed.storeName ?? savedName,
+              catName: savedName,
               groupName: folderName,
               hint,
               amount: parsed.amount,
@@ -338,7 +338,7 @@ export async function respondToUserMessage(
     .map((id) => categoriesById.get(id)!)
     .map((category) => ({
       id: category.id,
-      name: getPresetDisplayName(category.id, ctx.language) ?? category.name,
+      name: categoryName(category, ctx.language),
       icon: category.icon,
       color: category.color,
     }));

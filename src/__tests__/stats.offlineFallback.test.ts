@@ -24,6 +24,7 @@ vi.mock('firebase/firestore', async (importOriginal) => {
     where: () => null,
     orderBy: () => null,
     getDoc: async () => ({ data: () => undefined }),
+    getDocFromServer: async () => ({ data: () => undefined }),
     getDocs: f.getDocs,
     getDocsFromServer: f.getDocsFromServer,
     runTransaction: f.runTransaction,
@@ -60,6 +61,12 @@ describe('fetchMonthStats', () => {
     expect(stats.totalIncome).toBe(1000);
     expect(f.getDocs).toHaveBeenCalled();
     expect(f.runTransaction).not.toHaveBeenCalled();
+  });
+
+  it('asked for the server only, it fails rather than count what the device has', async () => {
+    f.getDocsFromServer.mockRejectedValue(Object.assign(new Error('offline'), { code: 'unavailable' }));
+    await expect(fetchMonthStats('bob', '2020-01', 'server')).rejects.toThrow('offline');
+    expect(f.getDocs).not.toHaveBeenCalled();
   });
 
   it('reads the current month like any query and never caches it', async () => {

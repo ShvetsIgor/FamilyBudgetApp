@@ -33,6 +33,8 @@ type NumKey = (typeof NUMPAD_KEYS)[number];
 type Method = 'card' | 'cash' | 'bank' | 'other';
 
 export function FastIncomeEntry({ initialIncome }: { initialIncome?: SerializableIncome }) {
+  // The fields are filled once, so an edit is compared with the entry as it was then, not as it is by now
+  const [opened] = useState(initialIncome);
   const router = useRouter();
   const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.auth.user);
@@ -85,7 +87,7 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
       amount: amountNum,
       currencySymbol: symbol,
       isIncome: true,
-      ...(incomeId ? { incomeId } : {}),
+      ...(incomeId ? { incomeId } : { categoryId }),
     });
   }
 
@@ -104,7 +106,7 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
           categoryId, date, method, privacy: initialIncome.privacy,
           comment: normalizeName(comment) || undefined,
           tags: initialIncome.tags,
-          previous: initialIncome,
+          previous: opened ?? initialIncome,
           cardDisplay: { language, category },
           futureTemplateId: scope.futureTemplateId,
         });

@@ -42,7 +42,7 @@ export async function loadCurrentMonthIncomes(userId: string, onError: (error: u
           const privacy = await readEntryPrivacy(tx, userId, 'income', [current.categoryId]);
           if (!saved.exists()) queueAddIncome(tx, {
             userId, amount: current.amount, currency: current.currency, categoryId: current.categoryId,
-            date: new Date(y, m - 1, d, 12), method: 'bank', privacy, tags: ['recurring'], comment: current.name,
+            date: new Date(y, m - 1, d, 12), method: 'bank', privacy, tags: ['recurring'],
             recurringIncomeId: item.id,
           }, entryId);
           tx.update(ref, { nextDueDate: next });

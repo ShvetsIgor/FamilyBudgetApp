@@ -6,10 +6,13 @@ import type { Category, SerializableExpense, SerializableIncome, UserProfile } f
 
 const load = vi.hoisted(() => vi.fn());
 vi.mock('@/features/analytics/services/reportService', () => ({ loadReport: load }));
+const nav = vi.hoisted(() => ({ range: null as string | null, replace: vi.fn() }));
+const router = vi.hoisted(() => ({ replace: (path: string) => { nav.range = null; nav.replace(path); } }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams(nav.range ? { range: nav.range } : {}) }));
 vi.mock('next/dynamic', () => ({ default: () => () => null }));
 const saveBudget = vi.hoisted(() => vi.fn());
 vi.mock('@/features/budget/services/budgetService', () => ({ saveBudget, remapBudgetLimits: vi.fn() }));
-vi.mock('@/features/expenses/services/expensesService', () => ({ fetchMonthExpenses: async () => [] }));
+vi.mock('@/features/expenses/services/expensesService', () => ({ readMonthExpenses: async () => ({ list: [], complete: true }) }));
 const updateDoc = vi.hoisted(() => vi.fn());
 vi.mock('firebase/firestore', async (o) => ({ ...(await o<object>()), doc: vi.fn(), updateDoc }));
 vi.mock('@/shared/lib/firebase', () => ({ getDb: vi.fn() }));
@@ -40,6 +43,17 @@ describe('reports', () => {
     load.mockResolvedValue(report());
     show(<ReportsPage />);
     expect(await screen.findByText(/10 a day on average/)).toHaveTextContent('50% less than the month before'); // 10 a day against 20
+  });
+  it('opens last month from the summary in the bell, and leaves the choice to the chips', async () => {
+    nav.range = 'last';
+    load.mockResolvedValue(report());
+    show(<ReportsPage />);
+    await screen.findByTestId('report-spent');
+    expect(screen.getByRole('button', { name: 'Last Month' })).toHaveAttribute('aria-pressed', 'true');
+    expect(nav.replace).toHaveBeenCalledWith('/analytics');
+    fireEvent.click(screen.getByRole('button', { name: 'This Month' }));
+    await screen.findByTestId('report-spent');
+    expect(screen.getByRole('button', { name: 'Last Month' })).toHaveAttribute('aria-pressed', 'false');
   });
   it('never shows a slow answer under another period', async () => {
     let first!: (v: unknown) => void;

@@ -11,7 +11,7 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/
 import { doc, setDoc, Timestamp } from 'firebase/firestore';
 import {
   E2E_PROJECT_ID, AUTH_EMULATOR, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT,
-  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY, KIM, LEO, MIA, NINA, OLGA, PAVEL, RITA, LEO_DECEMBER,
+  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY, KIM, LEO, MIA, NINA, OLGA, PAVEL, RITA, SARA, TARA, LEO_DECEMBER,
 } from './constants';
 
 async function createAuthUser(email: string, password: string): Promise<string> {
@@ -72,6 +72,8 @@ export async function seedEmulators(): Promise<SeededUsers> {
   const olgaUid = await createAuthUser(OLGA.email, PASSWORD);
   const pavelUid = await createAuthUser(PAVEL.email, PASSWORD);
   const ritaUid = await createAuthUser(RITA.email, PASSWORD);
+  const saraUid = await createAuthUser(SARA.email, PASSWORD);
+  const taraUid = await createAuthUser(TARA.email, PASSWORD);
 
   const testEnv: RulesTestEnvironment = await initializeTestEnvironment({
     projectId: E2E_PROJECT_ID,
@@ -308,6 +310,32 @@ export async function seedEmulators(): Promise<SeededUsers> {
       });
     }
 
+    // Sara: December cost more than the months before it, and January's cafe limit is nearly used up
+    await setDoc(doc(db, 'users', saraUid), profile(saraUid, SARA.name, SARA.email));
+    for (const [type, id, name] of [['expense', 'cat-cafe', 'Corner cafe'], ['expense', 'cat-food', 'Food'], ['income', 'cat-pay', 'Pay']] as const) {
+      await setDoc(doc(db, 'categories', saraUid, type, id), {
+        userId: saraUid, name, icon: 'box', color: '#8AA9D6', type, order: 0, isPrivate: false,
+      });
+    }
+    await setDoc(doc(db, 'budgets', saraUid), { limits: { 'cat-cafe': 600 } });
+    const saraYear = LEO_DECEMBER.getFullYear();
+    for (const [id, category, amount, date, store] of [
+      ['s-sep', 'cat-food', 1000, new Date(saraYear, 8, 10, 12), 'Market'], ['s-oct', 'cat-food', 1000, new Date(saraYear, 9, 10, 12), 'Market'],
+      ['s-nov', 'cat-food', 1000, new Date(saraYear, 10, 10, 12), 'Market'], ['s-dec', 'cat-food', 1000, new Date(saraYear, 11, 10, 12), 'Market'],
+      ['s-dec2', 'cat-cafe', 500, new Date(saraYear, 11, 12, 12), 'Bakery'],
+      ['s-jan', 'cat-cafe', 440, new Date(saraYear + 1, 0, 1, 12), 'Birthday'], ['s-jan2', 'cat-cafe', 60, new Date(saraYear + 1, 0, 1, 13), 'Aroma'],
+    ] as const) {
+      await setDoc(doc(db, 'expenses', saraUid, 'items', id), {
+        userId: saraUid, amount, currency: 'ILS', categoryId: category, store, date: Timestamp.fromDate(date), paymentMethod: 'card',
+        tags: [], privacy: 'regular', splits: [], isRecurring: false, createdAt: Timestamp.fromDate(date), updatedAt: Timestamp.fromDate(date),
+      });
+    }
+    const saraPay = Timestamp.fromDate(new Date(saraYear, 11, 1, 12));
+    await setDoc(doc(db, 'incomes', saraUid, 'items', 's-pay'), {
+      userId: saraUid, amount: 4000, currency: 'ILS', categoryId: 'cat-pay', date: saraPay,
+      tags: [], privacy: 'regular', createdAt: saraPay, updatedAt: saraPay,
+    });
+
     // Olga: one entry of each kind, for the copy that brings them back
     await setDoc(doc(db, 'users', olgaUid), profile(olgaUid, OLGA.name, OLGA.email));
     for (const [type, id] of [['expense', 'cat-food'], ['income', 'cat-pay']] as const) {
@@ -346,6 +374,52 @@ export async function seedEmulators(): Promise<SeededUsers> {
       card: { kind: 'saved', data: { icon: 'box', color: '#8AA9D6', title: 'Food', catName: null, groupName: null,
         amount: 83, currency: '₪', expenseId: 'heidi-old', userMsgId: 'heidi-text' } },
     });
+
+    // Tara: a standard category and one of her own, used three months ago
+    await setDoc(doc(db, 'users', taraUid), profile(taraUid, TARA.name, TARA.email));
+    for (const [id, name] of [['coffee', 'Coffee'], ['cat-dog', 'Dog']]) {
+      await setDoc(doc(db, 'categories', taraUid, 'expense', id), {
+        userId: taraUid, name, icon: 'box', color: '#8AA9D6', type: 'expense', order: 0, isPrivate: false,
+      });
+    }
+    // The savings category under a name of her own, with a purchase filed there
+    await setDoc(doc(db, 'categories', taraUid, 'expense', 'cat-nest'), {
+      userId: taraUid, name: 'Nest egg', role: 'savings', icon: 'coin', color: '#8AA9D6', type: 'expense', order: 1, isPrivate: false,
+    });
+    await setDoc(doc(db, 'expenses', taraUid, 'items', 'tara-nest'), {
+      userId: taraUid, amount: 55, currency: 'ILS', categoryId: 'cat-nest', date: Timestamp.fromDate(threeMonthsAgo),
+      paymentMethod: 'card', tags: [], privacy: 'regular', splits: [], isRecurring: false,
+      createdAt: Timestamp.fromDate(threeMonthsAgo), updatedAt: Timestamp.fromDate(threeMonthsAgo),
+    });
+    await setDoc(doc(db, 'categoryFolders', taraUid, 'expense', 'dining'), {
+      userId: taraUid, name: 'Dining Out', icon: 'plate', color: '#E07A5F', type: 'expense', order: 0,
+    });
+    // A salary booked by the app: it copied the category's name into the comment
+    await setDoc(doc(db, 'categories', taraUid, 'income', 'cat-pay'), {
+      userId: taraUid, name: 'Pay', icon: 'cash', color: '#10b981', type: 'income', order: 0, isPrivate: false,
+    });
+    await setDoc(doc(db, 'recurringIncome', taraUid, 'items', 'tara-pay'), {
+      userId: taraUid, name: 'Pay', amount: 5000, currency: 'ILS', categoryId: 'cat-pay', dayOfMonth: 1,
+      nextDueDate: '2099-01-01', isActive: true, createdAt: Timestamp.now(),
+    });
+    await setDoc(doc(db, 'incomes', taraUid, 'items', 'recurring-tara-pay-now'), {
+      userId: taraUid, amount: 5000, currency: 'ILS', categoryId: 'cat-pay', date: Timestamp.now(), comment: 'Pay',
+      tags: ['recurring'], recurringIncomeId: 'tara-pay', privacy: 'regular', createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+    });
+    for (const [id, amount, categoryId, store, card] of [
+      ['tara-coffee', 21, 'coffee', 'Aroma', { title: 'Aroma', catName: 'Coffee' }],
+      ['tara-dog', 34, 'cat-dog', null, { title: 'Dog', catName: null }],
+    ] as const) {
+      await setDoc(doc(db, 'expenses', taraUid, 'items', id), {
+        userId: taraUid, amount, currency: 'ILS', categoryId, ...(store ? { store } : {}),
+        date: Timestamp.fromDate(threeMonthsAgo), paymentMethod: 'card', tags: [], privacy: 'regular', splits: [],
+        isRecurring: false, createdAt: Timestamp.fromDate(threeMonthsAgo), updatedAt: Timestamp.fromDate(threeMonthsAgo),
+      });
+      await setDoc(doc(db, 'messages', taraUid, 'items', `${id}-card`), {
+        userId: taraUid, senderId: 'bot', kind: 'bot', text: 'Saved', status: 'saved', expenseId: id, createdAt: Timestamp.fromDate(threeMonthsAgo),
+        card: { kind: 'saved', data: { icon: 'box', color: '#8AA9D6', ...card, groupName: null, amount, currency: '₪', expenseId: id } },
+      });
+    }
 
     // Dave: a little of everything the deletion must remove
     await setDoc(doc(db, 'users', daveUid), profile(daveUid, DAVE.name, DAVE.email));

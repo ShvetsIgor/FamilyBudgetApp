@@ -5,6 +5,7 @@ import { useAppSelector } from '@/store/store';
 import { useT } from '@/shared/hooks/useT';
 import { formatAmount } from '@/shared/utils/currency';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
+import { categoryName } from '@/features/categories/config/categoryLabels';
 import { fetchFamilyAnalytics, type FamilyAnalyticsData } from '@/features/family/services/familyBudgetService';
 import { formatCurrencyTotals } from '@/features/family/utils/familyCurrency';
 import { buildMemberColorMap } from '@/features/family/utils/memberColors';
@@ -23,6 +24,7 @@ export function FamilyAnalyticsView({ monthKeys }: { monthKeys: string[] }) {
   const user = useAppSelector((s) => s.auth.user);
   const members = useAppSelector((s) => s.family.members);
   const currency = useAppSelector((s) => s.ui.currency);
+  const language = useAppSelector((s) => s.ui.language);
   const categories = useAppSelector((s) => s.categories.expense);
 
   const [data, setData] = useState<FamilyAnalyticsData | null>(null);
@@ -159,7 +161,7 @@ export function FamilyAnalyticsView({ monthKeys }: { monthKeys: string[] }) {
         <div className={card} style={{ boxShadow: '0 2px 8px rgba(61,44,31,.04)' }}>
           <h2 className="text-sm font-bold mb-3">{t('analytics.topCategories')}</h2>
           <div className="flex flex-col gap-2.5">
-            {data.topCategories.map(({ key, name, icon, color, total }) => {
+            {data.topCategories.map(({ key, presetId, name, icon, color, total }) => {
               const pct = data.totalSpent > 0 ? (total / data.totalSpent) * 100 : 0;
               return (
                 <div key={key}>
@@ -167,7 +169,7 @@ export function FamilyAnalyticsView({ monthKeys }: { monthKeys: string[] }) {
                     <div className="h-7 w-7 flex shrink-0 items-center justify-center rounded-[10px]" style={{ backgroundColor: `${color}20` }}>
                       <StickerIcon icon={icon} color={color} className="h-4 w-4" />
                     </div>
-                    <span className="flex-1 text-[13px] font-semibold truncate">{t.cat(name)}</span>
+                    <span className="flex-1 text-[13px] font-semibold truncate">{categoryName({ id: presetId ?? '', name }, language)}</span>
                     <span className="text-[13px] font-black tabular-nums">{formatAmount(total, data.primaryCurrency)}</span>
                     <span className="text-[11px] font-bold text-muted-foreground w-8 text-right">{pct.toFixed(0)}%</span>
                   </div>

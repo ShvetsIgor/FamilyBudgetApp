@@ -1,4 +1,4 @@
-import { ENTRY_PAGE_SIZE, READ, type EntryPage, type ReadSource } from '@/shared/services/readSource';
+import { ENTRY_PAGE_SIZE, READ, readByIds, type EntryPage, type ReadSource } from '@/shared/services/readSource';
 import {
   collection,
   doc,
@@ -88,6 +88,10 @@ export async function fetchIncomePage(userId: string, source: ReadSource, after?
     list: docs.map((d) => toSerializable(d.id, d.data())),
     next: docs.length === ENTRY_PAGE_SIZE ? docs[docs.length - 1] : undefined,
   };
+}
+
+export async function fetchIncomesByIds(userId: string, ids: readonly string[], source: ReadSource): Promise<SerializableIncome[]> {
+  return (await readByIds(incCol(userId), ids, source)).map((d) => toSerializable(d.id, d.data()));
 }
 
 export async function fetchIncomeById(userId: string, incomeId: string): Promise<SerializableIncome | null> {
@@ -249,13 +253,15 @@ export async function updateIncome(input: UpdateIncomeInput, isCurrent?: () => b
     const privacy = await readEntryPrivacy(tx, userId, 'income', [input.categoryId], previous.privacy === 'secret' ? 'secret' : input.privacy, true);
     const template = futureTemplateId ? await tx.get(doc(getDb(), 'recurringIncome', userId, 'items', futureTemplateId)) : null;
     const editCards = await prepareSavedCardEdits(tx, messages.docs.map(d => d.ref));
+    // Not changed here: keep the stored one, or a form opened before a rename writes the old category name back
+    const comment = (input.comment || undefined) === (input.previous.comment || undefined) ? previous.comment : input.comment;
     const data = Object.fromEntries(Object.entries({ ...rest, userId, privacy,
-      comment: input.comment ?? deleteField(), date: Timestamp.fromDate(date), updatedAt: serverTimestamp(),
+      comment: comment ?? deleteField(), date: Timestamp.fromDate(date), updatedAt: serverTimestamp(),
     }).filter(([,v]) => v !== undefined));
     tx.update(ref, data);
     if (template?.exists()) tx.update(template.ref, { amount: input.amount });
     for (const delta of buildIncomeStatsDeltas(previous, input)) queueMonthlyIncomeUpdate(tx, userId, delta);
-    const updated = { ...previous, ...rest, userId, id, privacy, date: date.toISOString(), updatedAt: new Date().toISOString() };
+    const updated = { ...previous, ...rest, comment, userId, id, privacy, date: date.toISOString(), updatedAt: new Date().toISOString() };
     editCards(previous, updated, cardDisplay);
     return updated;
   });

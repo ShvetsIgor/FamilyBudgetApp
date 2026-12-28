@@ -31,6 +31,7 @@ import {
   deleteFolder as deleteFolderFromDb,
 } from '@/features/categories/services/categoryFoldersService';
 import { saveBudget, fetchBudgets } from '@/features/budget/services/budgetService';
+import { keepSavingsRole } from '@/features/categories/policy/categoryPolicy';
 import type { Category, CategoryFolder, CategoryType } from '@/shared/types';
 import { CategoryEditorSheet } from './CategoryEditorSheet';
 import { CategoryFolderPickerView } from './CategoryFolderPickerSheet';
@@ -55,6 +56,7 @@ import {
   folderBlueprintToSuggestion,
   getCategoryLibraryBlueprints,
   getFolderLibraryBlueprints,
+  unlessRenamed,
 } from '../utils/libraryLookup';
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
@@ -433,11 +435,12 @@ export function CategoriesHub() {
     if (!user) return;
     const { id, presetId, ...data } = catData;
     if (id) {
-      const updated: Category = { ...data, id, userId: user.id };
+      const previous = allCategories.find((category) => category.id === id);
+      const updated = keepSavingsRole(previous, { ...previous, ...data, id, userId: user.id });
       await updateCategoryInDb(user.id, updated);
       dispatch(updateCategory(updated));
     } else {
-      const preset = findCategoryBlueprint(tab, { id: presetId, name: data.name });
+      const preset = unlessRenamed(findCategoryBlueprint(tab, { id: presetId, name: data.name }), allCategories);
       const existing = allCategories.find((category) =>
         category.type === tab && !category.archived && (
           (preset && category.id === preset.id) ||
@@ -486,7 +489,7 @@ export function CategoriesHub() {
 
   const handleCategoryRename = async (cat: Category, newName: string) => {
     if (!user) return;
-    const updated: Category = { ...cat, name: newName };
+    const updated = keepSavingsRole(cat, { ...cat, name: newName });
     await updateCategoryInDb(user.id, updated);
     dispatch(updateCategory(updated));
     setInlineEdit(null);
@@ -554,7 +557,7 @@ export function CategoriesHub() {
 
     // Check for duplicate name when creating new folder
     if (!id) {
-      const preset = findFolderBlueprint(tab, { id: presetId, name: rest.name });
+      const preset = unlessRenamed(findFolderBlueprint(tab, { id: presetId, name: rest.name }), folders);
       const duplicate = folders.find((folder) =>
         folder.type === rest.type && (
           (preset && folder.id === preset.id) ||

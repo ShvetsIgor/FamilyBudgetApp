@@ -7,6 +7,7 @@ import {
 } from '@/features/income/services/incomeService';
 import { nextIncomeDueDate, type AddRecurringIncomeInput } from '@/features/income/services/recurringIncomeService';
 import type { SerializableExpense, SerializableIncome, SerializableRecurringPayment } from '@/shared/types';
+import { noteSpending } from '@/features/budget/recentSpending';
 import { isConnectionError, isOffline, NeedsConnectionError, withLimit } from '@/shared/utils/connection';
 import { noteFirestoreDown } from '@/shared/utils/firestoreHealth';
 import { toLocalDateKey } from '@/shared/utils/dateKey';
@@ -88,7 +89,9 @@ export async function saveExpense({ operationId, date, ...input }: AddExpenseInp
   const result = await sendOrQueue({
     ...newItem(input.userId, operationId), kind: 'expense', input: { ...input, date: date.toISOString() },
   });
-  return isItem(result) ? pendingExpense(result as ExpenseItem) : result as SerializableExpense;
+  const expense = isItem(result) ? pendingExpense(result as ExpenseItem) : result as SerializableExpense;
+  noteSpending(expense);
+  return expense;
 }
 
 /** Records an income, with its monthly template when it repeats. */
@@ -122,7 +125,11 @@ async function onServer<T>(work: () => Promise<T>): Promise<T> {
 
 export async function changeExpense(input: UpdateExpenseInput): Promise<SerializableExpense> {
   const item = pendingItem(input.userId, input.id, 'expense');
-  if (!item) return onServer(() => updateExpense(input));
+  if (!item) {
+    const updated = await onServer(() => updateExpense(input));
+    noteSpending(updated, input.previousExpense);
+    return updated;
+  }
   validateExpenseInput(input);
   const before = pendingExpense(item);
   const { id: _id, previousExpense: _previous, cardDisplay, operationId: _operation, date, ...fields } = input;
@@ -134,6 +141,7 @@ export async function changeExpense(input: UpdateExpenseInput): Promise<Serializ
   putItem(next);
   const after = pendingExpense(next);
   await editLinkedCards(input.userId, 'expense', before, after, cardDisplay);
+  noteSpending(after, before);
   return after;
 }
 

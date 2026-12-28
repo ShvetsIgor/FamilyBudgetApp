@@ -5,6 +5,7 @@ import { setDesktopRightPanelOpen } from '@/features/ui/store/uiSlice';
 import { useChatTokens } from '@/features/chat/styles/useChatTokens';
 import { DesktopChatHeader } from './DesktopChatHeader';
 import { RightPanel } from './RightPanel';
+import { LimitNotice } from '@/features/budget/components/LimitNotice';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { CommandPalette } from './CommandPalette';
 
@@ -35,6 +36,7 @@ export function DesktopChatLayout({ children }: Props) {
       {/* Center - chat column */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
         <DesktopChatHeader />
+        <LimitNotice className="border-b border-border" />
         <div className="flex-1 overflow-hidden">
           {children}
         </div>

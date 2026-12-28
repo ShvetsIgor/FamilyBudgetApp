@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { BarChart2 } from 'lucide-react';
 import { useAppSelector } from '@/store/store';
 import { useT } from '@/shared/hooks/useT';
@@ -69,6 +70,16 @@ export default function ReportsPage() {
   const familyAvailable = useAppSelector((s) => !!s.family.family && s.family.members.length > 1);
 
   const [range, setRange] = useState<ReportRange>('month');
+  // The month summary in the bell opens «last month»; the mark leaves the address, so the chips stay in charge
+  const router = useRouter();
+  const param = useSearchParams()?.get('range');
+  const asked = REPORT_RANGES.find((value) => value === param);
+  useEffect(() => {
+    if (!asked) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address asks once
+    setRange(asked);
+    router.replace('/analytics');
+  }, [asked, router]);
   const [viewMode, setViewMode] = useState<'mine' | 'family'>('mine');
   const [recurringOnly, setRecurringOnly] = useState(false);
   const [reload, setReload] = useState(0);

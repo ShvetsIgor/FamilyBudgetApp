@@ -20,6 +20,11 @@ const initialState: CategoriesState = {
   error: null,
 };
 
+/** A standard category brought back from the archive has the id of the archived one: two of it would show the old. */
+function withItem<T extends { id: string }>(list: T[], item: T): T[] {
+  return list.some((other) => other.id === item.id) ? list.map((other) => (other.id === item.id ? item : other)) : [...list, item];
+}
+
 const categoriesSlice = createSlice({
   name: 'categories',
   initialState,
@@ -32,7 +37,7 @@ const categoriesSlice = createSlice({
       state.status = 'ready';
     },
     addCategory(state, action: PayloadAction<Category>) {
-      state[action.payload.type].push(action.payload);
+      state[action.payload.type] = withItem(state[action.payload.type], action.payload);
     },
     updateCategory(state, action: PayloadAction<Category>) {
       const list = state[action.payload.type];
@@ -55,7 +60,7 @@ const categoriesSlice = createSlice({
       state.folders[action.payload.type] = action.payload.folders;
     },
     addFolder(state, action: PayloadAction<CategoryFolder>) {
-      state.folders[action.payload.type].push(action.payload);
+      state.folders[action.payload.type] = withItem(state.folders[action.payload.type], action.payload);
     },
     updateFolder(state, action: PayloadAction<CategoryFolder>) {
       const list = state.folders[action.payload.type];

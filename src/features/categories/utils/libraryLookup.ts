@@ -1,4 +1,5 @@
 import type { CategoryType } from '@/shared/types';
+import { makeT } from '@/shared/utils/makeT';
 import {
   CATEGORY_BLUEPRINTS,
   FOLDER_BLUEPRINTS,
@@ -81,4 +82,31 @@ export function findCategoryBlueprint(
   if (!match.name) return undefined;
   const query = normalize(match.name);
   return blueprints.find((category) => categoryCandidates(category).includes(query));
+}
+
+/** The names a preset is stored under, whichever language the account was set up in. */
+function hasStandardName(preset: FolderBlueprint | CategoryBlueprint, name: string): boolean {
+  return [preset.name, preset.ru, makeT('ru').cat(preset.name)].some((value) => value && normalize(value) === normalize(name));
+}
+
+/**
+ * The library category behind a stored one, whatever language it was named in:
+ * «Продукты» of one account is «Groceries» of another. A renamed one is none.
+ * Without its id a name counts only when it is not shared: «Страховка» is three.
+ */
+export function findStandardCategory(type: CategoryType, { id, name }: { id: string; name: string }): CategoryBlueprint | undefined {
+  const named = getCategoryLibraryBlueprints(type).filter((category) => hasStandardName(category, name));
+  return named.find((category) => category.id === id) ?? (named.length === 1 ? named[0] : undefined);
+}
+
+/**
+ * The preset a new category or folder may be created as. A renamed one keeps
+ * its preset id, so the freed standard name must make a new entry of its own:
+ * taking the id would reopen the renamed one, or write over it if archived.
+ */
+export function unlessRenamed<T extends FolderBlueprint | CategoryBlueprint>(
+  preset: T | undefined, existing: readonly { id: string; name: string }[],
+): T | undefined {
+  const holder = preset && existing.find((item) => item.id === preset.id);
+  return !holder || hasStandardName(preset, holder.name) ? preset : undefined;
 }

@@ -17,9 +17,9 @@ import { useRecurringActions } from '@/features/recurring/hooks/useRecurringActi
 import { groupByCurrency, formatCurrencyTotals } from '@/features/family/utils/familyCurrency';
 import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import { detectSubscriptionCandidates, type SubscriptionCandidate } from '@/features/recurring/utils/subscriptionDetect';
-import { fetchMonthExpenses } from '@/features/expenses/services/expensesService';
+import { readMonthExpenses } from '@/features/expenses/services/expensesService';
 import { resolveExpensePrivacy } from '@/features/expenses/utils/expensePrivacy';
-import { prependExpense, mergeExpenses } from '@/features/expenses/store/expensesSlice';
+import { prependExpense, mergeExpenses, setMonthLoaded } from '@/features/expenses/store/expensesSlice';
 import { CategoryEditorSheet } from '@/features/categories/components/CategoryEditorSheet';
 import { CategoryFolderPickerSheet } from '@/features/categories/components/CategoryFolderPickerSheet';
 import { FolderEditorSheet } from '@/features/categories/components/FolderEditorSheet';
@@ -46,6 +46,7 @@ import {
   categoryBlueprintToSuggestion,
   findCategoryBlueprint,
   findFolderBlueprint,
+  unlessRenamed,
   folderBlueprintToSuggestion,
   getCategoryLibraryBlueprints,
   getFolderLibraryBlueprints,
@@ -180,8 +181,11 @@ function RecurringPageInner() {
     if (historyLoadedRef.current === key) return;
     historyLoadedRef.current = key;
     for (const month of months) {
-      fetchMonthExpenses(user.id, month)
-        .then((items) => dispatch(mergeExpenses(items)))
+      readMonthExpenses(user.id, month)
+        .then(({ list: items, complete }) => {
+          dispatch(mergeExpenses(items));
+          dispatch(setMonthLoaded({ month, complete }));
+        })
         .catch(() => { historyLoadedRef.current = null; });
     }
   }, [user, dispatch]);
@@ -666,9 +670,12 @@ function RecurringForm({ initial, prefill, onSave, onCancel, onFinish, currency,
     : impliedBlueprint
       ? t.cat(presetLabel(impliedBlueprint))
       : '';
-  const impliedFolderName = impliedFolderBlueprint
-    ? t.cat(presetLabel(impliedFolderBlueprint))
-    : '';
+  const impliedFolder = expenseFolders.find((folder) => folder.id === implied?.folderId);
+  const impliedFolderName = impliedFolder
+    ? t.cat(impliedFolder.name)
+    : impliedFolderBlueprint
+      ? t.cat(presetLabel(impliedFolderBlueprint))
+      : '';
 
   // Canonical category trigger — opens the folder-first picker sheet
   const categoryTriggerCard = (
@@ -739,7 +746,7 @@ function RecurringForm({ initial, prefill, onSave, onCancel, onFinish, currency,
   ) {
     if (!user) return;
     const { presetId, ...rest } = data;
-    const preset = findFolderBlueprint('expense', { id: presetId, name: rest.name });
+    const preset = unlessRenamed(findFolderBlueprint('expense', { id: presetId, name: rest.name }), expenseFolders);
     const existing = expenseFolders.find((folder) => (
       folder.id === preset?.id || normalizeNameKey(folder.name) === normalizeNameKey(rest.name)
     ));
@@ -775,7 +782,7 @@ function RecurringForm({ initial, prefill, onSave, onCancel, onFinish, currency,
   ) {
     if (!user) return;
     const { presetId, ...rest } = data;
-    const preset = findCategoryBlueprint('expense', { id: presetId, name: rest.name });
+    const preset = unlessRenamed(findCategoryBlueprint('expense', { id: presetId, name: rest.name }), allExpCats);
     const existing = allExpCats.find((entry) => !entry.archived && (
       entry.id === preset?.id || normalizeNameKey(entry.name) === normalizeNameKey(rest.name)
     ));
@@ -831,6 +838,11 @@ function RecurringForm({ initial, prefill, onSave, onCancel, onFinish, currency,
     const catPreset = findCategoryBlueprint('expense', { id: implied.categoryId });
     const folderPreset = findFolderBlueprint('expense', { id: implied.folderId });
     if (!catPreset) return null;
+    // Archived under another name: writing the preset over it would rename its history back
+    const free = unlessRenamed(catPreset, allExpCats);
+    const sameName = !free && allExpCats.find((c) => !c.archived
+      && normalizeNameKey(t.cat(c.name)) === normalizeNameKey(t.cat(presetLabel(catPreset))));
+    if (sameName) return sameName.id;
 
     if (folderPreset && !expenseFolders.some((f) => f.id === folderPreset.id)) {
       const createdFolder = await addFolderWithId(user.id, folderPreset.id, {
@@ -843,15 +855,16 @@ function RecurringForm({ initial, prefill, onSave, onCancel, onFinish, currency,
       dispatch(addFolderAction(createdFolder));
     }
 
-    const created = await addCategoryWithId(user.id, catPreset.id, {
+    const data = {
       name: presetLabel(catPreset),
       icon: catPreset.icon,
       color: catPreset.color,
-      type: 'expense',
+      type: 'expense' as const,
       folderId: catPreset.folderId,
       order: allExpCats.filter((c) => c.folderId === catPreset.folderId).length,
       isPrivate: false,
-    });
+    };
+    const created = free ? await addCategoryWithId(user.id, free.id, data) : await addCategoryToDb(user.id, data);
     dispatch(addCategoryAction(created));
     return created.id;
   }

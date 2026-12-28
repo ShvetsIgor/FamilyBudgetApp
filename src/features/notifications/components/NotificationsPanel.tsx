@@ -1,12 +1,13 @@
 'use client';
 
-import { format, parseISO } from 'date-fns';
+import { format, parseISO, subMonths } from 'date-fns';
 import { getDateFnsLocale } from '@/shared/utils/dateLocale';
-import { X, Bell, Sunrise, BarChart2, Users, AlertTriangle, CalendarClock, Tv } from 'lucide-react';
+import { X, Bell, Sunrise, BarChart2, Users, AlertTriangle, CalendarCheck, CalendarClock, Gauge, Tv } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useAppSelector, useAppDispatch } from '@/store/store';
-import { markRead, markAllRead, clearNotifications } from '../store/notificationsSlice';
+import { markRead, markAllRead, clearNotifications, type AppNotification } from '../store/notificationsSlice';
 import { C, SHADOW, RAD } from '@/features/chat/styles/tokens';
+import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import { useT } from '@/shared/hooks/useT';
 
 interface Props {
@@ -16,6 +17,8 @@ interface Props {
 const KIND_ICONS: Record<string, typeof Bell> = {
   morning: Sunrise,
   weekly: BarChart2,
+  monthly: CalendarCheck,
+  limit: Gauge,
   family: Users,
   family_invite: Users,
   alert: AlertTriangle,
@@ -35,10 +38,18 @@ export function NotificationsPanel({ onClose }: Props) {
     family: '/expenses',
     weekly: '/analytics',
     alert: '/budget',
+  limit: '/budget',
     morning: '/home',
     subscriptions: '/recurring',
     bills: '/recurring',
   };
+
+  function routeOf({ kind, data }: AppNotification): string | undefined {
+    if (kind !== 'monthly') return ROUTES[kind];
+    // The report knows «last month» only: an older summary opens the reports as they are
+    const isLast = (data as { month?: string } | undefined)?.month === toLocalMonthKey(subMonths(new Date(), 1));
+    return isLast ? '/analytics?range=last' : '/analytics';
+  }
 
   function handleOpen() {
     dispatch(markAllRead());
@@ -121,7 +132,7 @@ export function NotificationsPanel({ onClose }: Props) {
                   onClick={() => {
                     dispatch(markRead(n.id));
                     onClose();
-                    const route = ROUTES[n.kind];
+                    const route = routeOf(n);
                     if (route) router.push(route);
                   }}
                   className="flex w-full gap-3 px-4 py-3.5 text-left cursor-pointer border-0"

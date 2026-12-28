@@ -1,5 +1,6 @@
 'use client';
 import { useExpenseById } from '@/features/expenses/hooks/useExpenseById';
+import { RepeatExpense } from '@/features/expenses/components/RepeatExpense';
 import { LoadingScreen } from '@/shared/components/LoadingScreen';
 import { Search } from 'lucide-react';
 
@@ -102,6 +103,8 @@ export default function ExpenseDetailPage({ params }: { params: Promise<{ id: st
         </p>
       </div>
 
+      <RepeatExpense key={expense.id} expense={expense} />
+
       {/* Details */}
       <div className="rounded-2xl border border-border bg-card divide-y divide-border">
         <Row label={t('expense.category')} value={category ? t.cat(category.name) : '—'} />
@@ -134,7 +137,7 @@ export default function ExpenseDetailPage({ params }: { params: Promise<{ id: st
               return (
                 <div key={i} className="flex items-center gap-2">
                   {spCat && <CategoryIcon icon={spCat.icon} color={spCat.color} size="sm" />}
-                  <span className="flex-1 text-sm">{spCat?.name ?? sp.categoryId}</span>
+                  <span className="flex-1 text-sm">{spCat ? t.cat(spCat.name) : '—'}</span>
                   <span className="text-sm font-semibold tabular-nums">
                     {formatAmount(sp.amount, expense.currency)}
                   </span>

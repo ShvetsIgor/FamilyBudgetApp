@@ -9,6 +9,8 @@ interface ExpensesState {
   error: string | null;
   /** Months read in full this session: their totals can be shown at once */
   loadedMonths: string[];
+  /** Those of them the server answered for: a month from this device's cache may lack entries */
+  completeMonths: string[];
   /** Deleted here this session. The device's cache, and the server until it hears of it, still return them */
   deletedIds: string[];
 }
@@ -19,8 +21,14 @@ const initialState: ExpensesState = {
   hasMore: true,
   error: null,
   loadedMonths: [],
+  completeMonths: [],
   deletedIds: [],
 };
+
+function noteMonth(state: ExpensesState, month: string, complete: boolean) {
+  if (!state.loadedMonths.includes(month)) state.loadedMonths.push(month);
+  if (complete && !state.completeMonths.includes(month)) state.completeMonths.push(month);
+}
 
 const expensesSlice = createSlice({
   name: 'expenses',
@@ -63,10 +71,10 @@ const expensesSlice = createSlice({
       state.list = syncMonth(state.list, action.payload, state.deletedIds);
       if (action.payload.partial) return;
       if (!action.payload.otherMonth) state.status = 'ready';
-      if (!state.loadedMonths.includes(action.payload.month)) state.loadedMonths.push(action.payload.month);
+      noteMonth(state, action.payload.month, true);
     },
-    setMonthLoaded(state, action: PayloadAction<string>) {
-      if (!state.loadedMonths.includes(action.payload)) state.loadedMonths.push(action.payload);
+    setMonthLoaded(state, action: PayloadAction<{ month: string; complete: boolean }>) {
+      noteMonth(state, action.payload.month, action.payload.complete);
     },
     setStatus(state, action: PayloadAction<ExpensesState['status']>) {
       state.status = action.payload;

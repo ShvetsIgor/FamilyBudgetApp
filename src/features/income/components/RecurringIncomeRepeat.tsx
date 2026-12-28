@@ -106,6 +106,7 @@ export function RecurringIncomeRepeat({ income }: { income: SerializableIncome }
 export function RecurringIncomeSection() {
   const t = useT();
   const userId = useAppSelector((s) => s.auth.user?.id);
+  const categories = useAppSelector((s) => s.categories.income);
   const [templates, setTemplates] = useState<RecurringIncomeItem[]>([]);
 
   useEffect(() => {
@@ -125,7 +126,7 @@ export function RecurringIncomeSection() {
         {templates.map((template) => (
           <RepeatRow
             key={template.id}
-            title={t.cat(template.name)}
+            title={t.cat(categories.find((category) => category.id === template.categoryId)?.name ?? template.name)}
             template={template}
             onChange={(next) => setTemplates((list) => list.map((item) => (item.id === next.id ? next : item)))}
           />

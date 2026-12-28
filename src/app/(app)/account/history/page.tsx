@@ -12,6 +12,8 @@ import { DateChip } from '@/features/chat/components/DateChip';
 import { BotBubble, BotCardBubble } from '@/features/chat/components/BotBubble';
 import { UserBubble } from '@/features/chat/components/UserBubble';
 import { cardsUnderTheirItems } from '@/features/chat/services/listOrder';
+import { useCardCatalog } from '@/features/chat/hooks/useCardCatalog';
+import { liveCardData } from '@/features/chat/services/liveCard';
 import { SavedCard } from '@/features/chat/components/BotCard/SavedCard';
 import type { SerializableChatMessage } from '@/shared/types/message';
 
@@ -22,6 +24,7 @@ export default function ChatHistoryPage() {
   const router = useRouter();
   const messages = useAppSelector((s) => s.chat.messages);
   const status = useAppSelector((s) => s.chat.status);
+  const catalog = useCardCatalog(messages, true);
 
   const days = useMemo(() => {
     const map = new Map<string, SerializableChatMessage[]>();
@@ -54,7 +57,7 @@ export default function ChatHistoryPage() {
               return <UserBubble key={message.id} text={message.text} time={time} derived={!!message.derivedFrom} />;
             }
             if (message.card?.kind === 'saved') {
-              const d = message.card.data as Record<string, unknown>;
+              const d = liveCardData(message.card.data as Record<string, unknown>, catalog, message.updatedAt);
               const category = d.catName as string | null | undefined;
               const title = d.title as string;
               const path = d.expenseId ? `/expenses/${d.expenseId as string}` : d.incomeId ? `/income/${d.incomeId as string}` : null;

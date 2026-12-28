@@ -11,6 +11,7 @@ import {
   toggleRecurring, payRecurringOccurrence,
 } from '@/features/recurring/services/recurringService';
 import { prependExpense } from '@/features/expenses/store/expensesSlice';
+import { noteSpending } from '@/features/budget/recentSpending';
 import { haptic } from '@/shared/utils/haptics';
 import { useT } from '@/shared/hooks/useT';
 import type { SerializableRecurringPayment } from '@/shared/types';
@@ -39,7 +40,10 @@ export function useRecurringActions() {
     if (amount <= 0) return false;
     try {
       const result = await payRecurringOccurrence(user.id, item, amountOverride);
-      if (result.expense) dispatch(prependExpense(result.expense));
+      if (result.expense) {
+        dispatch(prependExpense(result.expense));
+        noteSpending(result.expense);
+      }
       dispatch(updateRecurringItem(result.recurring));
       haptic('success');
       return true;

@@ -1,12 +1,12 @@
 import { serverTimestamp, type DocumentReference, type Transaction } from 'firebase/firestore';
 import { format, subDays } from 'date-fns';
 import { formatDayMonth } from '@/shared/utils/yearlessDate';
-import { getPresetDisplayName } from '@/features/categories/config/categoryLabels';
 import { getCurrencySymbol } from '@/shared/utils/currency';
 import { getDateFnsLocale } from '@/shared/utils/dateLocale';
 import { toLocalDateKey } from '@/shared/utils/dateKey';
 import { makeT } from '@/shared/utils/makeT';
 import type { Category, Currency } from '@/shared/types';
+import { withCategory, type CardData } from './liveCard';
 
 /**
  * A saved card is a copy of the entry made when it was recorded, so editing
@@ -31,8 +31,6 @@ export interface CardDisplay {
   category?: Pick<Category, 'id' | 'name' | 'icon' | 'color'>;
   folder?: { id: string; name: string } | null;
 }
-
-type CardData = Record<string, unknown>;
 
 export function splitCountLabel(count: number, language: string): string {
   if (language === 'ru') {
@@ -78,20 +76,7 @@ export function editedCardData(
   if (display && !linked) {
     const { category } = display;
     if (category && category.id === after.categoryId && before.categoryId !== after.categoryId) {
-      const name = getPresetDisplayName(category.id, display.language) ?? makeT(display.language).cat(category.name);
-      next.icon = category.icon;
-      next.color = category.color;
-      // Chat cards name the category beside the merchant; form cards carry one
-      // ready title, which is the merchant's when there is one.
-      if (data.catName) {
-        next.catName = name;
-        next.groupName = display.folder
-          ? getPresetDisplayName(display.folder.id, display.language) ?? display.folder.name
-          : null;
-      }
-      const siriPrefix = after.store ? `${after.store} · ` : '';
-      if (!after.store) next.title = name;
-      else if (String(data.title).startsWith(siriPrefix)) next.title = siriPrefix + name;
+      Object.assign(next, withCategory(next, after.store, { ...display, category }));
     }
 
     const hintChanged = toLocalDateKey(before.date) !== toLocalDateKey(after.date)

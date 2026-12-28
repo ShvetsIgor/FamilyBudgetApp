@@ -1,4 +1,4 @@
-import { ENTRY_PAGE_SIZE, READ, type EntryPage, type ReadSource } from '@/shared/services/readSource';
+import { ENTRY_PAGE_SIZE, READ, readByIds, type EntryPage, type ReadSource } from '@/shared/services/readSource';
 import { buildStatsDelta, buildMonthlyStatsPatch, type StatsDelta } from '../utils/expenseStats';
 export { statsPatchShape, type StatsDelta } from '../utils/expenseStats';
 import {
@@ -95,6 +95,11 @@ export async function fetchLastExpenseMonth(userId: string, currentMonth: string
 }
 
 export async function fetchMonthExpenses(userId: string, month: string, source: ReadSource = 'any'): Promise<SerializableExpense[]> {
+  return (await readMonthExpenses(userId, month, source)).list;
+}
+
+/** `complete`: the server answered. Without it the list is what this device has seen. */
+export async function readMonthExpenses(userId: string, month: string, source: ReadSource = 'any'): Promise<{ list: SerializableExpense[]; complete: boolean }> {
   const [year, m] = month.split('-').map(Number);
   const from = Timestamp.fromDate(new Date(year, m - 1, 1));
   const to = Timestamp.fromDate(new Date(year, m, 1));
@@ -102,7 +107,7 @@ export async function fetchMonthExpenses(userId: string, month: string, source: 
   const snap = await READ[source](
     query(expCol(userId), where('date', '>=', from), where('date', '<', to), orderBy('date', 'desc')),
   );
-  return snap.docs.map((d) => toSerializable(d.id, d.data()));
+  return { list: snap.docs.map((d) => toSerializable(d.id, d.data())), complete: !snap.metadata.fromCache };
 }
 
 /** Entries of every month, newest first, a page at a time. */
@@ -447,6 +452,10 @@ export async function fetchExpenseById(userId: string, expenseId: string): Promi
   }
 
   return toSerializable(snap.id, snap.data());
+}
+
+export async function fetchExpensesByIds(userId: string, ids: readonly string[], source: ReadSource): Promise<SerializableExpense[]> {
+  return (await readByIds(expCol(userId), ids, source)).map((d) => toSerializable(d.id, d.data()));
 }
 
 function isoToTimestamp(iso: string): Timestamp {

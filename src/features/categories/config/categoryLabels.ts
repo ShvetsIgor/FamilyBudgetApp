@@ -14,8 +14,8 @@
  * - Duplicating them as independent runtime config would mean two sources of
  *   truth for the same strings, with no runtime benefit.
  * - The map is computed once and never re-evaluated — no runtime coupling.
- * - All callers fall back to category.name for non-preset IDs, so the map
- *   is purely supplemental to live Firestore data.
+ * - The user's own category.name always wins (see categoryName): the map only
+ *   supplies the translation of a name that was never changed.
  *
  * This is "preset-derived static runtime config" by intentional design.
  * ─────────────────────────────────────────────────────────────────────────
@@ -26,6 +26,7 @@ import {
   FOLDER_BLUEPRINTS,
   CATEGORY_BLUEPRINTS,
 } from '../preset/categoryPresets';
+import { makeT } from '@/shared/utils/makeT';
 
 /**
  * Flat map: preset stable slug → { name, ru }.
@@ -38,11 +39,27 @@ export const CATEGORY_ALIAS_MAP: ReadonlyMap<string, { name: string; ru?: string
 ]);
 
 /**
- * Returns the localized display name for a preset stable slug.
- * Returns null for unknown IDs — callers must fall back to category.name.
+ * The built-in name of a preset id, whatever the user called it since. Only for
+ * ids with no category behind them; anything else goes through categoryName.
  */
 export function getPresetDisplayName(id: string, lang: string): string | null {
   const entry = CATEGORY_ALIAS_MAP.get(id);
   if (!entry) return null;
   return lang === 'ru' && entry.ru ? entry.ru : entry.name;
+}
+
+/**
+ * What a category or folder is called: the user's own name, translated only
+ * while it is still a standard one. The id says nothing here: a renamed preset
+ * keeps its id, and naming it by that showed the old name.
+ */
+export function categoryName(
+  item: { id: string; name: string } | null | undefined, lang: string, missingId?: string,
+): string {
+  const t = makeT(lang);
+  if (!item) return (missingId && getPresetDisplayName(missingId, lang)) || t.cat('Other');
+  const shown = t.cat(item.name);
+  if (shown !== item.name) return shown;
+  // Library names that the translation table lacks
+  return CATEGORY_ALIAS_MAP.get(item.id)?.name === item.name ? getPresetDisplayName(item.id, lang)! : item.name;
 }

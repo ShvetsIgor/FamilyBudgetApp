@@ -14,8 +14,12 @@ import { AddFab, hasAddFab } from './AddFab';
 import { cn } from '@/shared/utils/cn';
 import { ReminderBar } from '@/features/reminders/ReminderBar';
 import { ConnectionNotice } from '@/features/outbox/ConnectionNotice';
+import { LimitNotice } from '@/features/budget/components/LimitNotice';
+import { useLimitAlerts } from '@/features/budget/hooks/useLimitAlerts';
 import { useOutbox } from '@/features/outbox/useOutbox';
 import { useMonthRefresh } from '@/shared/hooks/useMonthRefresh';
+import { useIncomeRenames } from '@/features/income/hooks/useIncomeRenames';
+import { useMonthSummary } from '@/features/chat/hooks/useMonthSummary';
 import { useChatMessages } from '@/features/chat/hooks/useChatMessages';
 import { AddDrawer } from '@/features/quickadd/components/AddDrawer';
 import { ChatHeader } from '@/features/chat/components/ChatHeader';
@@ -31,6 +35,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useChatMessages();
   useMonthRefresh();
   useOutbox();
+  useLimitAlerts();
+  useMonthSummary();
+  useIncomeRenames();
   const dispatch = useAppDispatch();
   // A search outlives a look at what it found, nothing else: returning to the
   // list later, or having added an entry, must show the month
@@ -53,6 +60,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <ChatHeader onBell={() => setBellOpen((v) => !v)} />
           <ConnectionNotice />
           <ReminderBar />
+          {/* Home says it next to the line it was typed in */}
+          {!isChat && <LimitNotice className="border-b border-border" />}
           <SectionTabs />
           <main className={isChat
             ? 'flex-1 flex flex-col overflow-hidden'
@@ -85,6 +94,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <UpdateBanner />
               <TopBar onBell={() => setBellOpen((v) => !v)} />
               <ConnectionNotice />
+              <LimitNotice className="border-b border-border" />
               <main className="flex-1 overflow-y-auto">
                 <div className="mx-auto max-w-[1280px] p-6">{children}</div>
               </main>

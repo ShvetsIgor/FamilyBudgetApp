@@ -5,8 +5,10 @@ import { doc, setDoc, getDoc, getDocs, updateDoc, collection, Timestamp, type Fi
 const current = vi.hoisted(() => ({ db: null as Firestore | null }));
 vi.mock('@/shared/lib/firebase', () => ({ getDb: () => current.db }));
 import { addExpense, updateExpense, deleteExpense, restoreExpense } from '@/features/expenses/services/expensesService';
-import { addIncome, deleteIncome, updateIncome } from '@/features/income/services/incomeService';
+import { addIncome, deleteIncome, fetchIncomeById, updateIncome } from '@/features/income/services/incomeService';
 import { loadCurrentMonthIncomes } from '@/features/income/services/incomeStartupService';
+import { followIncomeRenames } from '@/features/income/services/repeatNames';
+import { fetchExpensesByIds } from '@/features/expenses/services/expensesService';
 import { addRecurringWithFirstOccurrence, payRecurringOccurrence } from '@/features/recurring/services/recurringService';
 import { addGoal, fetchGoalById } from '@/features/savings/services/savingsService';
 import { addContributionWithExpense } from '@/features/savings/services/savingsExpenseService';
@@ -173,4 +175,40 @@ it('a monthly income that cannot be saved leaves no template behind', async () =
   const repeat = { userId: 'alice', name: 'Salary', amount: 100, currency: 'ILS' as const, categoryId: 'food', dayOfMonth: 10, nextDueDate: '2099-10-10' };
   await expect(addIncome({ ...base, method: 'bank', amount: 0 }, repeat)).rejects.toThrow('invalid-income');
   expect((await getDocs(collection(current.db!, 'recurringIncome', 'alice', 'items'))).size).toBe(0);
+});
+it('booked salaries follow a renamed category and lose nothing the user typed', async () => {
+  const at = (path: string) => doc(current.db!, 'incomes', 'alice', 'items', path);
+  await setDoc(doc(current.db!, 'recurringIncome', 'alice', 'items', 'r'), { userId: 'alice', name: 'Salary', amount: 100, currency: 'ILS',
+    categoryId: 'food', dayOfMonth: 10, nextDueDate: '2099-10-10', isActive: true, createdAt: Timestamp.now() });
+  const entry = { userId: 'alice', amount: 100, currency: 'ILS', categoryId: 'food', date: Timestamp.fromDate(date), tags: ['recurring'], privacy: 'regular' };
+  await setDoc(at('recurring-r-2026-08-10'), { ...entry, comment: 'Salary' });
+  await setDoc(at('recurring-r-2026-09-10'), { ...entry, comment: 'with a bonus' });
+  await setDoc(at('single'), { ...entry, tags: [], comment: 'Salary' });
+
+  expect(await followIncomeRenames('alice', [{ ...category, type: 'income', name: 'Salary' }])).toEqual([]);
+  const renamed = [{ ...category, type: 'income' as const, name: 'My job' }];
+  expect(await followIncomeRenames('alice', renamed)).toEqual(['recurring-r-2026-08-10']);
+  expect((await getDoc(at('recurring-r-2026-08-10'))).data()).not.toHaveProperty('comment');
+  expect((await getDoc(at('recurring-r-2026-08-10'))).data()).toMatchObject({ amount: 100, tags: ['recurring'] });
+  expect((await getDoc(at('recurring-r-2026-09-10'))).data()?.comment).toBe('with a bonus');
+  expect((await getDoc(at('single'))).data()?.comment).toBe('Salary');
+  expect((await getDoc(doc(current.db!, 'recurringIncome', 'alice', 'items', 'r'))).data()).toMatchObject({ name: 'My job', amount: 100, nextDueDate: '2099-10-10' });
+  expect(await followIncomeRenames('alice', renamed)).toEqual([]);
+
+  // Another device edits the salary from a list read before the rename
+  const stale = { ...(await fetchIncomeById('alice', 'recurring-r-2026-08-10'))!, comment: 'Salary' };
+  const edit = { ...base, method: 'bank' as const, tags: ['recurring'], id: stale.id, previous: stale };
+  expect((await updateIncome({ ...edit, amount: 120, comment: 'Salary' })).comment).toBeUndefined();
+  expect((await getDoc(at('recurring-r-2026-08-10'))).data()).not.toHaveProperty('comment');
+  // A comment that was changed or removed is written
+  await updateIncome({ ...edit, amount: 120, comment: 'bonus' });
+  expect((await getDoc(at('recurring-r-2026-08-10'))).data()?.comment).toBe('bonus');
+  await updateIncome({ ...edit, amount: 120, comment: undefined, previous: { ...stale, comment: 'bonus' } });
+  expect((await getDoc(at('recurring-r-2026-08-10'))).data()).not.toHaveProperty('comment');
+});
+it('reads entries of any month by their ids, more than one query holds', async () => {
+  const ids = Array.from({ length: 33 }, (_, i) => `old-${i}`);
+  await Promise.all(ids.map((id) => setDoc(doc(current.db!, 'expenses', 'alice', 'items', id), { userId: 'alice', amount: 1, currency: 'ILS',
+    categoryId: 'food', date: Timestamp.fromDate(date), tags: [], splits: [], privacy: 'secret', createdAt: Timestamp.now(), updatedAt: Timestamp.now() })));
+  expect((await fetchExpensesByIds('alice', [...ids, 'deleted'], 'server')).map((e) => e.id).sort()).toEqual([...ids].sort());
 });

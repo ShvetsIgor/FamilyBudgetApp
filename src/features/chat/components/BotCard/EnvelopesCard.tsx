@@ -5,6 +5,8 @@ import { useChatTokens } from '@/features/chat/styles/useChatTokens';
 import { useT } from '@/shared/hooks/useT';
 
 export interface EnvelopeItem {
+  /** Absent on cards written before renames were followed */
+  id?: string;
   name: string;
   icon: string;
   color: string;
@@ -95,7 +97,7 @@ export function EnvelopesCard({ data }: { data: EnvelopesCardData }) {
       {envelopes.length > 0 ? (
         <div style={{ paddingTop: 4, paddingBottom: 8 }}>
           {envelopes.map((env) => (
-            <EnvelopeRow key={env.name} env={env} />
+            <EnvelopeRow key={env.id ?? env.name} env={env} />
           ))}
         </div>
       ) : (

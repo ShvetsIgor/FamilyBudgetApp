@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import { Composer } from '@/features/chat/components/Composer';
+import { LimitNotice } from '@/features/budget/components/LimitNotice';
 import { useT } from '@/shared/hooks/useT';
 import type { RecentDay } from '../recentDays';
 import { RecentList } from './RecentList';
@@ -93,6 +94,7 @@ export function HomeScreen({
           </ul>
         </section>
       )}
+      <LimitNotice className="mx-3 mt-2 rounded-2xl" />
       {/* With a question waiting too: a wrong tap must not lose its way back */}
       {undo && !progress && (
         <div role="status" className="mx-3 mt-2 flex min-h-12 shrink-0 items-center rounded-2xl bg-foreground pl-4 text-sm text-background">

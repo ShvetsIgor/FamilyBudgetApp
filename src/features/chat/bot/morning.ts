@@ -1,7 +1,7 @@
 import { subDays } from 'date-fns';
 import { store } from '@/store/store';
 import { addNotification } from '@/features/notifications/store/notificationsSlice';
-import { getPresetDisplayName } from '@/features/categories/config/categoryLabels';
+import { categoryName } from '@/features/categories/config/categoryLabels';
 import type { DigestContext } from './context';
 import { toLocalDateKey } from '@/shared/utils/dateKey';
 import { makeT } from '@/shared/utils/makeT';
@@ -44,7 +44,7 @@ export function buildMorningCard(ctx: DigestContext, now: Date): MorningCardData
   const catFreq: Record<string, number> = {};
   yesterdayExpenses.forEach((e) => {
     const cat = categoriesById.get(e.categoryId);
-    const displayName = getPresetDisplayName(e.categoryId, language) ?? cat?.name ?? bt.cat('Other');
+    const displayName = categoryName(cat, language, e.categoryId);
     const name = displayName.toLowerCase();
     if (name) catFreq[name] = (catFreq[name] ?? 0) + 1;
   });

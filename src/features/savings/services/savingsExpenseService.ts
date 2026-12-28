@@ -1,6 +1,7 @@
 import { doc, runTransaction } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
 import { addCategory } from '@/features/categories/services/categoriesService';
+import { findSavingsCategory } from '@/features/categories/policy/categoryPolicy';
 import { queueAddExpense } from '@/features/expenses/services/expensesService';
 import { readEntryPrivacy } from '@/shared/services/entryPrivacy';
 import { newContributionId, normalizeContributions } from './savingsService';
@@ -53,7 +54,7 @@ export async function addContributionWithExpense(params: {
 
   let createdCategory: Category | null = null;
   let catId = categoryId
-    ?? expenseCategories.find((c) => c.name === 'Savings' && !c.archived)?.id
+    ?? findSavingsCategory(expenseCategories)?.id
     ?? '';
   if (!catId) {
     createdCategory = await addCategory(userId, {

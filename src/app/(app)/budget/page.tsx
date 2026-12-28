@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { useDateFnsLocale } from '@/shared/hooks/useDateFnsLocale';
 import { useAppDispatch, useAppSelector } from '@/store/store';
-import { mergeExpenses } from '@/features/expenses/store/expensesSlice';
-import { fetchMonthExpenses } from '@/features/expenses/services/expensesService';
+import { mergeExpenses, setMonthLoaded } from '@/features/expenses/store/expensesSlice';
+import { readMonthExpenses } from '@/features/expenses/services/expensesService';
 import { setBudgets } from '@/features/budget/store/budgetSlice';
 import { remapBudgetLimits } from '@/features/budget/services/budgetService';
 import { buildEnvelopes } from '@/features/budget/utils/envelopes';
@@ -44,8 +44,12 @@ export default function BudgetPage() {
   // month first: fetch the current month here too (merge dedupes by id).
   useEffect(() => {
     if (!user?.id) return;
-    fetchMonthExpenses(user.id, toLocalMonthKey(new Date()))
-      .then((list) => dispatch(mergeExpenses(list)))
+    const month = toLocalMonthKey(new Date());
+    readMonthExpenses(user.id, month)
+      .then(({ list, complete }) => {
+        dispatch(mergeExpenses(list));
+        dispatch(setMonthLoaded({ month, complete }));
+      })
       .catch(() => {});
   }, [user?.id, dispatch]);
 

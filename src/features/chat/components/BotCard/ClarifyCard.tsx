@@ -9,7 +9,7 @@ import { useT } from '@/shared/hooks/useT';
 import { haptic } from '@/shared/utils/haptics';
 import type { Category } from '@/shared/types';
 
-interface ClarifyChip {
+export interface ClarifyChip {
   id: string;
   name: string;
   icon: string;

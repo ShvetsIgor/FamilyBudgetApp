@@ -32,6 +32,8 @@ export interface SavedCardInput {
   /** Renders the amount as income (+) instead of expense. */
   isIncome?: boolean;
   userMsgId?: string;
+  /** For a card without an entry (a monthly income dated ahead), so it follows a renamed category too. */
+  categoryId?: string;
 }
 
 /**
@@ -64,6 +66,7 @@ export async function recordSavedCard(input: SavedCardInput): Promise<void> {
         ...(input.expenseId ? { expenseId: input.expenseId } : {}),
         ...(input.incomeId ? { incomeId: input.incomeId } : {}),
         ...(input.userMsgId ? { userMsgId: input.userMsgId } : {}),
+        ...(input.categoryId ? { categoryId: input.categoryId } : {}),
       },
     },
   });

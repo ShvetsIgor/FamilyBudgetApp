@@ -2,7 +2,7 @@ import { format } from 'date-fns';
 import { getDateFnsLocale } from '@/shared/utils/dateLocale';
 import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import { addMessage } from '@/features/chat/services/messagesService';
-import { getPresetDisplayName } from '@/features/categories/config/categoryLabels';
+import { categoryName } from '@/features/categories/config/categoryLabels';
 import { spentByCategory } from '@/features/budget/utils/envelopes';
 import type { DigestContext } from './context';
 import { makeT } from '@/shared/utils/makeT';
@@ -60,7 +60,8 @@ export async function handleSlashCommand(text: string, ctx: DigestContext): Prom
       .map((catId) => {
         const cat = categoriesById.get(catId);
         return {
-          name: getPresetDisplayName(catId, language) ?? cat?.name ?? makeT(language).cat('Other'),
+          id: catId,
+          name: categoryName(cat, language, catId),
           icon: cat?.icon ?? 'box',
           color: cat?.color ?? '#E07A5F',
           spent: catSpent[catId] ?? 0,

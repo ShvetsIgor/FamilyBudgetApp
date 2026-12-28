@@ -36,7 +36,7 @@ export function RPEnvelopes() {
         {envelopes.map((env) => (
           <div key={env.catId}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: C.fg }}>{env.name}</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: C.fg }}>{t.cat(env.name)}</span>
               <span style={{ fontSize: 11, fontWeight: 600, color: env.pct > 90 ? '#C97B84' : C.sub }}>{sym}{env.spent.toLocaleString()} / {sym}{env.limit.toLocaleString()}</span>
             </div>
             <div style={{ height: 4, background: C.hairline, borderRadius: 99, overflow: 'hidden' }}>

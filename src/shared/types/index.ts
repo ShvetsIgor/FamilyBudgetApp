@@ -108,6 +108,8 @@ export interface Category {
   order: number;
   type: CategoryType;
   archived?: boolean;
+  /** The bucket of the savings flow, once the user renamed it */
+  role?: 'savings';
   tags?: string[];      // contextual search hints; not semantic categories
   aliases?: string[];   // alternate names / store names for matching
   keywords?: string[];  // item-level hints (e.g. "milk", "bread")

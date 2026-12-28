@@ -8,8 +8,8 @@ import { getDateFnsLocale } from '@/shared/utils/dateLocale';
 import { useAppSelector, useAppDispatch } from '@/store/store';
 import { removeMessage as removeChatMessage } from '@/features/chat/store/chatSlice';
 import { MiniCalendar, toDateInput } from '@/shared/components/MiniCalendar';
-import { mergeExpenses, prependExpense, updateExpense as updateExpenseAction } from '@/features/expenses/store/expensesSlice';
-import { fetchMonthExpenses } from '@/features/expenses/services/expensesService';
+import { mergeExpenses, prependExpense, setMonthLoaded, updateExpense as updateExpenseAction } from '@/features/expenses/store/expensesSlice';
+import { readMonthExpenses } from '@/features/expenses/services/expensesService';
 import { changeExpense, newOperationId, saveExpense } from '@/features/outbox/entries';
 import { entryErrorKey } from '@/features/outbox/entryError';
 import { resolveExpensePrivacy } from '@/features/expenses/utils/expensePrivacy';
@@ -18,6 +18,7 @@ import { toLocalMonthKey } from '@/shared/utils/dateKey';
 import { CategoryIcon, StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { getCurrencySymbol, parseLocalDate } from '@/shared/utils/currency';
 import { cn } from '@/shared/utils/cn';
+import { isAppManagedSavingsCategory } from '@/features/categories/policy/categoryPolicy';
 import { useT } from '@/shared/hooks/useT';
 import { recordSavedCard, buildEntryDateHint } from '@/features/chat/services/savedCardService';
 import { splitCountLabel } from '@/features/chat/services/savedCardSync';
@@ -116,10 +117,11 @@ export function FastExpenseEntry({
   );
 
   // Real active expense categories — used for main selector, suggestions, and save
-  const activeExpCats = useMemo(
-    () => allCats.filter((c) => !c.archived && c.name !== 'Savings'),
-    [allCats]
-  );
+  const activeExpCats = useMemo(() => {
+    // The savings bucket is not offered, but an entry already filed there must stay editable
+    const used = new Set([initialExpense?.categoryId, ...(initialExpense?.splits ?? []).map((sp) => sp.categoryId)]);
+    return allCats.filter((c) => !c.archived && (used.has(c.id) || !isAppManagedSavingsCategory(c)));
+  }, [allCats, initialExpense]);
   const folderSuggestions = useMemo(
     () => getFolderLibraryBlueprints('expense').map((b) => folderBlueprintToSuggestion(b, language)),
     [language],
@@ -240,8 +242,13 @@ export function FastExpenseEntry({
   useEffect(() => {
     if (isEdit || !userId || expensesStatus !== 'idle') return;
     let stale = false;
-    fetchMonthExpenses(userId, toLocalMonthKey(new Date()))
-      .then((list) => { if (!stale) dispatch(mergeExpenses(list)); })
+    const month = toLocalMonthKey(new Date());
+    readMonthExpenses(userId, month)
+      .then(({ list, complete }) => {
+        if (stale) return;
+        dispatch(mergeExpenses(list));
+        dispatch(setMonthLoaded({ month, complete }));
+      })
       .catch(() => { /* the form works without it: the default comes from the device's memory */ });
     return () => { stale = true; };
   }, [isEdit, userId, expensesStatus, dispatch]);

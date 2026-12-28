@@ -1,6 +1,6 @@
 import type { Currency } from '@/shared/types';
 import {
-  Timestamp, collection, doc, getDoc, getDocs, query, where, orderBy, setDoc,
+  Timestamp, collection, doc, getDoc, getDocFromServer, getDocs, query, where, orderBy, setDoc,
   serverTimestamp, runTransaction, getDocsFromServer, type DocumentData,
 } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
@@ -93,16 +93,21 @@ export function foreignTotals(
  * expense lands; past months only change through the delta writers, which
  * `increment()` the cached document and keep it correct. Even for a closed
  * month the write is skipped if the document changed while we were computing.
+ *
+ * `server`: rather no answer than one from this device's cache, which may lack entries.
  */
-export async function fetchMonthStats(userId: string, month: string): Promise<MonthStats> {
+export async function fetchMonthStats(userId: string, month: string, source: 'any' | 'server' = 'any'): Promise<MonthStats> {
   const ref = statsDoc(userId, month);
 
   let before: DocumentData | undefined;
   try {
-    const snap = await getDoc(ref);
+    const snap = await (source === 'server' ? getDocFromServer : getDoc)(ref);
     before = snap.data();
     if (before?.currencyBreakdownComplete === true && before?.aggregateVersion === 2) return fromStoredStats(month, before);
-  } catch { /* offline or denied: fall through to computing it */ }
+  } catch (error) {
+    if (source === 'server') throw error;
+    /* offline or denied: fall through to computing it */
+  }
 
   // Only a server-confirmed computation may be cached: an offline read can come
   // from a partial local cache. Showing that cache still beats failing, so a
@@ -114,7 +119,7 @@ export async function fetchMonthStats(userId: string, month: string): Promise<Mo
   try {
     computed = await computeMonthStats(userId, month, closed);
   } catch (error) {
-    if (!closed) throw error;
+    if (!closed || source === 'server') throw error;
     computed = await computeMonthStats(userId, month, false);
     cacheable = false;
   }

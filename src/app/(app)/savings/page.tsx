@@ -18,6 +18,7 @@ import { addCategory as addCategoryRedux } from '@/features/categories/store/cat
 import { addContributionWithExpense } from '@/features/savings/services/savingsExpenseService';
 import { cn } from '@/shared/utils/cn';
 import { noteFirestoreDown } from '@/shared/utils/firestoreHealth';
+import { findSavingsCategory } from '@/features/categories/policy/categoryPolicy';
 import { useT } from '@/shared/hooks/useT';
 import { FamilyLoadNotice } from '@/features/family/components/FamilyLoadNotice';
 import { fetchFamilyGoals, type FamilyGoalsData } from '@/features/family/services/familyBudgetService';
@@ -502,7 +503,7 @@ function ContributeForm({ goal, currency, onSave, onCancel, t }: {
   t: (key: string) => string;
 }) {
   const categories = useAppSelector((s) => s.categories.expense);
-  const savingsCat = categories.find((c) => c.name === 'Savings' && !c.archived);
+  const savingsCat = findSavingsCategory(categories);
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [recordAsExpense, setRecordAsExpense] = useState(true);

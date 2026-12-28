@@ -11,7 +11,7 @@ import { HelpSheet } from '@/features/chat/components/HelpSheet';
 import { DataCard } from '@/features/account/DataCard';
 import { VerifyEmailBanner } from '@/features/auth/components/VerifyEmailBanner';
 import { ShortcutTokens } from '@/features/shortcuts/components/ShortcutTokens';
-import { KeyRound } from 'lucide-react';
+import { KeyRound, Pencil } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
 import { setFamily, setMembers, setPendingInvite, clearFamily } from '@/features/family/store/familySlice';
@@ -36,7 +36,9 @@ import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { buildMemberColorMap, MEMBER_PALETTE } from '@/features/family/utils/memberColors';
 import { withLimit } from '@/shared/utils/connection';
 import { exportAllDataJson } from '@/features/debug/services/exportAllDataService';
-import { budgetExportSheets, expensesToCsv, incomeTocsv, downloadCsv, downloadXlsx } from '@/shared/utils/exportCsv';
+import { SaveFilesPrompt } from '@/shared/components/SaveFilesPrompt';
+import { downloadFiles, needsShareSheet } from '@/shared/utils/saveFiles';
+import { budgetExportSheets, expensesToCsv, incomeTocsv, csvFile, xlsxFile } from '@/shared/utils/exportCsv';
 
 const CURRENCIES: { value: Currency; label: string }[] = [
   { value: 'ILS', label: '₪ ILS' },
@@ -84,6 +86,7 @@ export default function AccountPage() {
   const [exporting, setExporting] = useState(false);
   const [exportingAll, setExportingAll] = useState(false);
   const [exportAllFailed, setExportAllFailed] = useState(false);
+  const [filesToSave, setFilesToSave] = useState<File[] | null>(null);
 
   const [showCreateFamily, setShowCreateFamily] = useState(false);
   const [familyName, setFamilyName] = useState('');
@@ -120,20 +123,19 @@ export default function AccountPage() {
     } finally { setNameSaving(false); }
   }
 
+  function handOver(files: File[]) {
+    if (files.length === 0) return;
+    if (needsShareSheet(files)) setFilesToSave(files);
+    else downloadFiles(files);
+  }
+
   async function handleExportAll() {
     if (!user || exportingAll) return;
     setExportingAll(true);
     setExportAllFailed(false);
     try {
       const json = await withLimit(exportAllDataJson(user.id), 60_000);
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `family-budget-backup-${format(new Date(), 'yyyy-MM-dd')}.json`;
-      a.click();
-      // Safari still reads it after the click
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      handOver([new File([json], `family-budget-backup-${format(new Date(), 'yyyy-MM-dd')}.json`, { type: 'application/json' })]);
     } catch { setExportAllFailed(true); } finally { setExportingAll(false); }
   }
 
@@ -152,7 +154,7 @@ export default function AccountPage() {
           recurringItems.length > 0 ? Promise.resolve(recurringItems) : fetchRecurring(user.id),
           savingsGoals.length > 0 ? Promise.resolve(savingsGoals) : fetchGoals(user.id),
         ]);
-        downloadXlsx(
+        handOver([xlsxFile(
           budgetExportSheets(t, {
             expenses,
             incomes,
@@ -163,15 +165,13 @@ export default function AccountPage() {
             expenseFolders,
           }),
           `family-budget-${exportMonth}.xlsx`,
-        );
+        )]);
         return;
       }
-      if (exportType === 'expenses' || exportType === 'both') {
-        if (expenses.length > 0) downloadCsv(expensesToCsv(expenses, catNames), `expenses-${exportMonth}.csv`);
-      }
-      if (exportType === 'income' || exportType === 'both') {
-        if (incomes.length > 0) downloadCsv(incomeTocsv(incomes, catNames), `income-${exportMonth}.csv`);
-      }
+      handOver([
+        ...(exportType !== 'income' && expenses.length > 0 ? [csvFile(expensesToCsv(expenses, catNames), `expenses-${exportMonth}.csv`)] : []),
+        ...(exportType !== 'expenses' && incomes.length > 0 ? [csvFile(incomeTocsv(incomes, catNames), `income-${exportMonth}.csv`)] : []),
+      ]);
     } finally { setExporting(false); }
   }
 
@@ -267,7 +267,7 @@ export default function AccountPage() {
         ) : (
           <div className="flex items-center gap-2">
             <p className="font-semibold truncate">{user.name}</p>
-            <button onClick={() => { setNameInput(user.name); setEditingName(true); }} className="text-muted-foreground hover:text-primary transition-colors text-xs shrink-0">✎</button>
+            <button onClick={() => { setNameInput(user.name); setEditingName(true); }} aria-label={t('account.changeName')} className="-my-3 flex h-11 w-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-primary"><Pencil className="h-4 w-4" /></button>
           </div>
         )}
         <p className="text-sm text-muted-foreground truncate">{user.email}</p>
@@ -308,7 +308,7 @@ export default function AccountPage() {
             <button
               key={c}
               onClick={() => handleSetMemberColor(c)}
-              className="h-7 w-7 rounded-full border-2 transition-transform active:scale-90"
+              className="h-10 w-10 rounded-full border-2 transition-transform active:scale-90"
               style={{ background: c, borderColor: user?.color === c ? 'hsl(var(--foreground))' : 'transparent' }}
               aria-label={c}
             />
@@ -502,7 +502,7 @@ export default function AccountPage() {
         <div className="flex rounded-xl bg-muted p-1 gap-1">
           {(['xlsx', 'csv'] as const).map((formatValue) => (
             <button key={formatValue} onClick={() => setExportFormat(formatValue)}
-              className={cn('flex-1 rounded-lg py-2 text-xs font-medium transition-colors', exportFormat === formatValue ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground')}>
+              className={cn('min-h-11 flex-1 rounded-lg text-xs font-medium transition-colors', exportFormat === formatValue ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground')}>
               {formatValue === 'xlsx' ? t('export.xlsx') : t('export.csv')}
             </button>
           ))}
@@ -514,7 +514,7 @@ export default function AccountPage() {
         <div className="flex rounded-xl bg-muted p-1 gap-1">
           {(['expenses', 'income', 'both'] as const).map((type) => (
             <button key={type} onClick={() => setExportType(type)}
-              className={cn('flex-1 rounded-lg py-2 text-xs font-medium transition-colors', exportType === type ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground')}>
+              className={cn('min-h-11 flex-1 rounded-lg text-xs font-medium transition-colors', exportType === type ? 'bg-card shadow-sm text-foreground' : 'text-muted-foreground')}>
               {t(`export.${type}`)}
             </button>
           ))}
@@ -589,6 +589,7 @@ export default function AccountPage() {
 
   return (
     <>
+      {filesToSave && <SaveFilesPrompt files={filesToSave} onClose={() => setFilesToSave(null)} />}
       {/* One layout at a time: both used to mount, so every card here ran twice */}
       {!isDesktop ? (
       <div className="flex flex-col gap-4 px-[22px] pt-4 pb-28">

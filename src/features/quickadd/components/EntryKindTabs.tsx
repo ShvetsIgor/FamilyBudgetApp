@@ -25,7 +25,7 @@ export function EntryKindTabs({ active }: { active: 'expense' | 'income' }) {
           aria-selected={tab.key === active}
           onClick={() => { if (tab.key !== active) router.replace(tab.href); }}
           className={cn(
-            'min-h-9 rounded-full px-4 text-[11px] font-extrabold uppercase tracking-[.08em] transition-colors',
+            'min-h-11 rounded-full px-4 text-[11px] font-extrabold uppercase tracking-[.08em] transition-colors',
             tab.key === active
               ? 'bg-primary/10 text-primary'
               : 'text-muted-foreground hover:text-foreground',

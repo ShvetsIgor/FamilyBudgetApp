@@ -1,4 +1,5 @@
 'use client';
+import { useHoldBackSwipe } from '@/shared/hooks/useHoldBackSwipe';
 import { useT } from '@/shared/hooks/useT';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -96,6 +97,7 @@ export function CategoryEditorSheet({
       .slice(0, 6);
   }, [name, suggestions]);
 
+  useHoldBackSwipe(open);
   if (!open) return null;
 
   const handleSave = async () => {

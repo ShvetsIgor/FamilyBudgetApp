@@ -25,6 +25,13 @@ interface ComposerProps {
   showHelp?: boolean;
 }
 
+/** A phone may listen and never answer: iOS 27 often does after the first use. */
+const VOICE_SILENCE_MS = 8_000;
+/** Until it starts: the phone may be asking for permission. */
+const VOICE_START_MS = 30_000;
+/** The last words come after the tap that ends it. */
+const VOICE_LAST_WORDS_MS = 1_500;
+
 export function Composer({ onSend, onPlus, onPhoto, disabled, keepTyping = false, variant = 'mobile', initialValue = '', examples, showHelp = false }: ComposerProps) {
   const C = useChatTokens();
   const t = useT();
@@ -33,51 +40,80 @@ export function Composer({ onSend, onPlus, onPhoto, disabled, keepTyping = false
   const [inFocus, setInFocus] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [listening, setListening] = useState(false);
+  const [voiceFailed, setVoiceFailed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
+  const silenceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const stoppingRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Web Speech API — client-side, free, no backend required
   const speechSupported =
     typeof window !== 'undefined' &&
       Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
-  useEffect(() => () => { recognitionRef.current?.stop?.(); }, []);
+  /** The recognizer's end is not always reported, so its state never waits for that. */
+  function endVoice() {
+    clearTimeout(silenceRef.current);
+    clearTimeout(stoppingRef.current);
+    stoppingRef.current = undefined;
+    const rec = recognitionRef.current;
+    recognitionRef.current = null;
+    if (rec) {
+      rec.onresult = rec.onend = rec.onerror = rec.onstart = rec.onspeechstart = null;
+      try { rec.abort(); } catch { /* already over */ }
+    }
+    setListening(false);
+  }
+
+  useEffect(() => () => { clearTimeout(silenceRef.current); clearTimeout(stoppingRef.current); recognitionRef.current?.abort?.(); }, []);
 
   function toggleVoice() {
     if (disabled) return;
     if (listening) {
-      recognitionRef.current?.stop?.();
+      clearTimeout(silenceRef.current);
+      stoppingRef.current ??= setTimeout(endVoice, VOICE_LAST_WORDS_MS);
+      try { recognitionRef.current?.stop(); } catch { endVoice(); }
       return;
     }
+    setVoiceFailed(false);
       const SR = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
     if (!SR) return;
     const rec = new SR();
+    let heard = false;
     rec.lang = language === 'ru' ? 'ru-RU' : 'en-US';
     rec.interimResults = true;
     rec.continuous = false;
       rec.onresult = (e: any) => {
       let text = '';
       for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
+      clearTimeout(silenceRef.current);
+      heard = true;
       setValue(text);
     };
+    // Ended by a tap with nothing said: that is no failure
+    const fail = () => { const asked = stoppingRef.current !== undefined; endVoice(); setVoiceFailed(!asked); };
+    rec.onstart = () => {
+      clearTimeout(silenceRef.current);
+      silenceRef.current = setTimeout(fail, VOICE_SILENCE_MS);
+    };
+    rec.onspeechstart = () => clearTimeout(silenceRef.current);
     rec.onend = () => {
-      setListening(false);
-      recognitionRef.current = null;
+      if (!heard) { fail(); return; }
+      endVoice();
       inputRef.current?.focus();
     };
-    rec.onerror = () => {
-      setListening(false);
-      recognitionRef.current = null;
-    };
+    rec.onerror = fail;
     recognitionRef.current = rec;
     setListening(true);
-    rec.start();
+    silenceRef.current = setTimeout(fail, VOICE_START_MS);
+    try { rec.start(); } catch { fail(); }
   }
 
   function handleSend() {
     const trimmed = value.trim();
     if (!trimmed || disabled) return;
+    if (listening) endVoice(); // or the last words would come back into the empty line
     onSend(trimmed);
     setValue('');
   }
@@ -128,6 +164,7 @@ export function Composer({ onSend, onPlus, onPhoto, disabled, keepTyping = false
           ))}
         </div>
       )}
+      {voiceFailed && <p role="status" className="px-4 pt-2 text-[13px] text-muted-foreground">{t('chat.composer.voiceFailed')}</p>}
       <div
         className="flex items-center gap-2 px-3 pt-2.5"
         style={{
@@ -162,7 +199,7 @@ export function Composer({ onSend, onPlus, onPhoto, disabled, keepTyping = false
             ref={inputRef}
             type="text"
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={(e) => { setValue(e.target.value); setVoiceFailed(false); }}
             onKeyDown={handleKey}
             onFocus={() => setInFocus(true)}
             onBlur={() => setInFocus(false)}

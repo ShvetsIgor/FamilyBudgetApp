@@ -69,6 +69,15 @@ export function listItems(userId: string): OutboxItem[] {
   return items.sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
 }
 
+/** Being saved by a form right now: a copy lies here in case the app is closed, but nobody else may send it. */
+const saving = new Set<string>();
+export const isBeingSaved = (id: string): boolean => saving.has(id);
+
+export async function whileSaving<T>(id: string, work: () => Promise<T>): Promise<T> {
+  saving.add(id);
+  try { return await work(); } finally { saving.delete(id); }
+}
+
 export function clearOutbox(userId: string): void {
   for (const item of listItems(userId)) localStorage.removeItem(prefix(userId) + item.id);
   announce();

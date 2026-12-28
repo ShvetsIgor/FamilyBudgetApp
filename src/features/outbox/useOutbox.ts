@@ -10,7 +10,7 @@ import { setOffline } from '@/features/ui/store/uiSlice';
 import type { SerializableExpense, SerializableIncome } from '@/shared/types';
 import { isOffline } from '@/shared/utils/connection';
 import { flushOutbox, type OutboxView } from './flushOutbox';
-import { getItem, itemIdOfKey, listItems, OUTBOX_EVENT, pendingExpense, pendingIncome } from './outboxStorage';
+import { getItem, isBeingSaved, itemIdOfKey, listItems, OUTBOX_EVENT, pendingExpense, pendingIncome } from './outboxStorage';
 
 /** `online` often comes a moment before the network really works, and a weak signal sends no event at all. */
 const RETRY_MS = 15_000;
@@ -47,7 +47,10 @@ export function useOutbox() {
   useEffect(() => {
     if (!userId) return;
     const lists = view();
+    // Asks the phone not to clear this app's storage when it runs short: unsent entries exist only here
+    navigator.storage?.persist?.().catch(() => {});
     for (const item of listItems(userId)) {
+      if (isBeingSaved(item.id)) continue;
       if (item.deleted) lists.hide(item.kind, item.id);
       else lists.show(item.kind, item.kind === 'expense' ? pendingExpense(item) : pendingIncome(item));
     }

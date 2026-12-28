@@ -17,6 +17,7 @@ import { prependExpense } from '@/features/expenses/store/expensesSlice';
 import { addCategory as addCategoryRedux } from '@/features/categories/store/categoriesSlice';
 import { addContributionWithExpense } from '@/features/savings/services/savingsExpenseService';
 import { cn } from '@/shared/utils/cn';
+import { noteFirestoreDown } from '@/shared/utils/firestoreHealth';
 import { useT } from '@/shared/hooks/useT';
 import { FamilyLoadNotice } from '@/features/family/components/FamilyLoadNotice';
 import { fetchFamilyGoals, type FamilyGoalsData } from '@/features/family/services/familyBudgetService';
@@ -516,6 +517,7 @@ function ContributeForm({ goal, currency, onSave, onCancel, t }: {
     try {
       await onSave(num, note, recordAsExpense, savingsCat?.id ?? '');
     } catch (err) {
+      noteFirestoreDown(err);
       // `addContributionWithExpense` throws 'goal-not-migrated' by design for a
       // family member's goal whose owner has not opened /savings since the
       // contributions map migration. Without this the form simply never closed

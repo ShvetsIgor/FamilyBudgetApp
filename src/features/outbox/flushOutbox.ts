@@ -4,9 +4,10 @@ import { deleteExpense, updateExpense } from '@/features/expenses/services/expen
 import { deleteIncome, updateIncome } from '@/features/income/services/incomeService';
 import type { SerializableExpense, SerializableIncome } from '@/shared/types';
 import { isConnectionError, isNoAnswer, withLimit } from '@/shared/utils/connection';
+import { noteFirestoreDown } from '@/shared/utils/firestoreHealth';
 import { sendItem } from './entries';
 import { relinkMessages } from './linkedMessages';
-import { dropItem, getItem, listItems, pendingExpense, pendingIncome, putItem, type OutboxItem } from './outboxStorage';
+import { dropItem, getItem, isBeingSaved, listItems, pendingExpense, pendingIncome, putItem, type OutboxItem } from './outboxStorage';
 
 export interface OutboxView {
   /** The account may change while a request is under way */
@@ -56,7 +57,7 @@ async function settle(id: string, userId: string, view: OutboxView, categoriesSy
       else if (item.edited) entry = await withLimit(applyEdit(item, entry), SEND_LIMIT_MS);
     } catch (error) {
       // Signed out meanwhile: the refusal is about the session, not about this entry
-      if (!view.active() || isConnectionError(error)) throw error;
+      if (!view.active() || isConnectionError(error) || noteFirestoreDown(error)) throw error;
       const message = error instanceof Error ? error.message : '';
       // A category made without a connection can still be on its way
       if (message === 'category-unavailable' && !categoriesSynced) throw error;
@@ -97,7 +98,7 @@ let running: Promise<void> | null = null;
 
 /** Sends what waits, oldest first. Without an answer it stops; the caller tries again later. */
 export function flushOutbox(userId: string, view: OutboxView): Promise<void> {
-  running ??= run(userId, view).catch(() => {}).finally(() => { running = null; });
+  running ??= run(userId, view).catch(noteFirestoreDown).then(() => {}).finally(() => { running = null; });
   return running;
 }
 
@@ -105,7 +106,7 @@ export function flushOutbox(userId: string, view: OutboxView): Promise<void> {
 export const outboxIdle = (): Promise<void> => running ?? Promise.resolve();
 
 async function run(userId: string, view: OutboxView): Promise<void> {
-  const due = () => listItems(userId).filter((item) => !item.refused || item.deleted);
+  const due = () => listItems(userId).filter((item) => (!item.refused || item.deleted) && !isBeingSaved(item.id));
   if (due().length === 0) return;
   // Chat messages and categories written offline go first: an entry needs its category there
   const synced = await withLimit(waitForPendingWrites(getDb()), SYNC_LIMIT_MS).then(() => true, () => false);

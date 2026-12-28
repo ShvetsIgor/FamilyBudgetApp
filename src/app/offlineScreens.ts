@@ -121,6 +121,12 @@ export function createScreenHandler(version: string) {
   let gapsFilled = false;
   return async ({ request, event }: { request: Request; event: ExtendableEvent }): Promise<Response> => {
     const form: Form = request.mode === 'navigate' ? 'html' : 'rsc';
+    // The app starts at «/», which only leads on: waiting for a silent network there and again at /home took twice as long
+    const onward = form === 'html' && REDIRECTS[new URL(request.url).pathname];
+    if (onward) {
+      event.waitUntil(Promise.resolve((event as FetchEvent).preloadResponse).catch(() => {}));
+      return Response.redirect(new URL(onward, self.location.origin), 302);
+    }
     const stored = () => storedScreen(new URL(request.url).pathname, form);
     const network = (async () => {
       const preloaded = await (event as FetchEvent).preloadResponse as Response | undefined;

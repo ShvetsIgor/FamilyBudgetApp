@@ -117,7 +117,7 @@ export function FastSavingsEntry() {
 
       {/* ── Top bar ── */}
       <div className="flex items-center gap-2 px-4 pt-1 pb-0.5 shrink-0">
-        <button onClick={goBack} className="p-1.5 rounded-full hover:bg-muted transition-colors">
+        <button type="button" onClick={goBack} className="fb-touch-target flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-muted transition-colors" aria-label={t('common.close')}>
           <X className="h-4 w-4" />
         </button>
         <div className="flex-1 text-center text-[11px] font-extrabold text-muted-foreground uppercase tracking-[.08em]">

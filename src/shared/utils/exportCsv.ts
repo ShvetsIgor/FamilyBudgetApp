@@ -54,15 +54,9 @@ export function incomeTocsv(incomes: SerializableIncome[], categoryNames: Record
   return [header, ...rows].join('\n');
 }
 
-export function downloadCsv(content: string, filename: string): void {
+export function csvFile(content: string, filename: string): File {
   const bom = '\uFEFF'; // UTF-8 BOM — нужен для корректного открытия в Excel
-  const blob = new Blob([bom + content], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  return new File([bom + content], filename, { type: 'text/csv;charset=utf-8' });
 }
 
 function escapeXml(value: unknown): string {
@@ -244,7 +238,7 @@ export function budgetExportSheets(t: (key: string) => string, data: BudgetExpor
   ];
 }
 
-export function downloadXlsx(sheets: { name: string; rows: unknown[][] }[], filename: string): void {
+export function xlsxFile(sheets: { name: string; rows: unknown[][] }[], filename: string): File {
   const files = [
     { path: '[Content_Types].xml', content: contentTypesXml(sheets.length) },
     {
@@ -259,13 +253,7 @@ export function downloadXlsx(sheets: { name: string; rows: unknown[][] }[], file
   const bytes = zipStore(files);
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
-  const blob = new Blob([buffer], {
+  return new File([buffer], filename, {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }

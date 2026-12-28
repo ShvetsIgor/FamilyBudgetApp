@@ -55,6 +55,7 @@ import type { Currency } from '@/shared/types';
 import { getCurrencySymbol } from '@/shared/utils/currency';
 import { MiniCalendar } from '@/shared/components/MiniCalendar';
 import { normalizeNameKey } from '@/shared/utils/normalizeName';
+import { useHoldBackSwipe } from '@/shared/hooks/useHoldBackSwipe';
 import { useT } from '@/shared/hooks/useT';
 import { cn } from '@/shared/utils/cn';
 import { RemindersHint } from '@/features/reminders/RemindersHint';
@@ -570,6 +571,7 @@ function RecurringForm({ initial, prefill, onSave, onCancel, onFinish, currency,
   freq: { value: RecurringFrequency; label: string }[];
   types: { value: RecurringType; label: string; icon: string }[];
 }) {
+  useHoldBackSwipe(true);
   const t = useT();
   const language = useAppSelector((s) => s.ui.language);
   const dfLocale = useDateFnsLocale();

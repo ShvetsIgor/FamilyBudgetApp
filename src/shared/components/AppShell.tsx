@@ -12,6 +12,7 @@ import { setEntrySearch } from '@/features/ui/store/uiSlice';
 import { UpdateBanner } from './UpdateBanner';
 import { AddFab, hasAddFab } from './AddFab';
 import { cn } from '@/shared/utils/cn';
+import { ReminderBar } from '@/features/reminders/ReminderBar';
 import { ConnectionNotice } from '@/features/outbox/ConnectionNotice';
 import { useOutbox } from '@/features/outbox/useOutbox';
 import { useMonthRefresh } from '@/shared/hooks/useMonthRefresh';
@@ -51,6 +52,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <UpdateBanner />
           <ChatHeader onBell={() => setBellOpen((v) => !v)} />
           <ConnectionNotice />
+          <ReminderBar />
           <SectionTabs />
           <main className={isChat
             ? 'flex-1 flex flex-col overflow-hidden'

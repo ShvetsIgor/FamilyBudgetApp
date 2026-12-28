@@ -1,9 +1,11 @@
 'use client';
 
+import { useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, RefreshCw, WifiOff } from 'lucide-react';
 import { useAppSelector } from '@/store/store';
 import { useT } from '@/shared/hooks/useT';
+import { isFirestoreDown, onFirestoreDown } from '@/shared/utils/firestoreHealth';
 
 const ROW = 'flex shrink-0 items-center gap-2 border-b border-border px-4 text-[13px] font-medium';
 
@@ -22,8 +24,17 @@ export function ConnectionNotice() {
     return income ? `/income/${income.id}` : null;
   });
 
+  const down = useSyncExternalStore(onFirestoreDown, isFirestoreDown, () => false);
+
   return (
     <>
+      {down && (
+        <button type="button" onClick={() => window.location.reload()} className={`${ROW} min-h-11 w-full bg-destructive/10 text-left text-destructive`}>
+          <AlertTriangle size={16} className="shrink-0" />
+          <span className="flex-1">{t('outbox.down')}</span>
+          <span className="font-bold">{t('outbox.restart')}</span>
+        </button>
+      )}
       {refusedPath && (
         <Link href={refusedPath} className={`${ROW} min-h-11 bg-destructive/10 text-destructive`}>
           <AlertTriangle size={16} className="shrink-0" />

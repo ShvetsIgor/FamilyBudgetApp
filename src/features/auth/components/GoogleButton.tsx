@@ -1,9 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { signInWithGoogle } from '@/features/auth/services/authService';
 import { useT } from '@/shared/hooks/useT';
+import { isIosHomeScreenApp } from '@/shared/utils/homeScreenApp';
 import { cn } from '@/shared/utils/cn';
+
+/** Long enough for the Google page to come up over the app */
+const REOPEN_MS = 4_000;
 
 interface Props {
   label?: string;
@@ -12,19 +16,27 @@ interface Props {
 export function GoogleButton({ label }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const attempt = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const t = useT();
   const buttonLabel = label ?? t('auth.withGoogle');
 
   async function handleClick() {
+    const mine = ++attempt.current;
     setLoading(true);
     setError('');
+    clearTimeout(timer.current);
+    // There nobody says that the Google page was closed, and the button would stay
+    // locked for good. A new attempt cancels the one before it.
+    if (isIosHomeScreenApp()) timer.current = setTimeout(() => setLoading(false), REOPEN_MS);
     try {
       await signInWithGoogle();
     } catch (e: unknown) {
-      if (e instanceof Error && e.message.includes('popup-closed')) return;
+      if (mine !== attempt.current || (e instanceof Error && /popup-closed|cancelled-popup/.test(e.message))) return;
       setError(t('auth.googleFailed'));
     } finally {
-      setLoading(false);
+      if (mine === attempt.current) { clearTimeout(timer.current); setLoading(false); }
     }
   }
 

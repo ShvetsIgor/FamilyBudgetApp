@@ -1,4 +1,5 @@
 'use client';
+import { useHoldBackSwipe } from '@/shared/hooks/useHoldBackSwipe';
 import { useT } from '@/shared/hooks/useT';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -69,6 +70,7 @@ export function FolderEditorSheet({
       .slice(0, 5);
   }, [name, suggestions]);
 
+  useHoldBackSwipe(open);
   if (!open) return null;
 
   const handleSave = async () => {

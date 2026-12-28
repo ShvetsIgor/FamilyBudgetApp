@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { screenFor } from '@/app/offlineScreens';
+import { describe, expect, it, vi } from 'vitest';
+import { createScreenHandler, screenFor } from '@/app/offlineScreens';
 import { knownIdsOf, syncMonth } from '@/shared/utils/syncMonth';
 import { openQuestions, waitingMessages } from '@/features/home/openQuestions';
 import type { SerializableChatMessage } from '@/shared/types/message';
@@ -17,6 +17,17 @@ describe('screens kept for opening without a connection', () => {
     expect(screenFor('/expenses/')).toEqual({ path: '/expenses' });
     expect(screenFor('/api/chat/parse-expense')).toBeNull();
   });
+});
+
+it('the start address leads on at once, without waiting for a silent network', async () => {
+  const fetching = vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => {}));
+  const request = { mode: 'navigate', url: `${self.location.origin}/`, headers: new Headers() } as unknown as Request;
+  const event = { waitUntil: vi.fn(), preloadResponse: Promise.resolve(undefined) } as unknown as ExtendableEvent;
+  const response = await createScreenHandler('v')({ request, event });
+  expect(response.status).toBe(302);
+  expect(response.headers.get('location')).toBe(`${self.location.origin}/home`);
+  expect(fetching).not.toHaveBeenCalled();
+  fetching.mockRestore();
 });
 
 it('a month read from the server does not take a waiting entry for a deleted one', () => {

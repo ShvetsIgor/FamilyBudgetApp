@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useT } from '@/shared/hooks/useT';
 import { useAppSelector } from '@/store/store';
@@ -20,7 +20,14 @@ export function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
   const [password, setPassword] = useState('');
   const [confirmText, setConfirmText] = useState('');
   const [busy, setBusy] = useState(false);
+  /** From here on the server is deleting, and closing would only hide it */
+  const [started, setStarted] = useState(false);
   const [error, setError] = useState('');
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
 
   const word = t('account.delete.confirmWord');
   // An owner with members must dissolve the family first; the server refuses too
@@ -42,9 +49,13 @@ export function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
     if (!canSubmit) return;
     setBusy(true);
     setError('');
-    const result = await deleteMyAccount(password);
+    const result = await deleteMyAccount(password, () => {
+      if (open.current) setStarted(true);
+      return open.current;
+    });
     // On success the auth listener resets the app and routes to sign-in
-    if (!result.ok) {
+    if (!result.ok && open.current) {
+      setStarted(false);
       setError(errorText(result.reason));
       setBusy(false);
     }
@@ -63,7 +74,7 @@ export function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
           <h2 className="text-[17px] font-extrabold text-destructive">{t('account.delete.title')}</h2>
           <button
             onClick={onClose}
-            disabled={busy}
+            disabled={started}
             aria-label={t('common.close')}
             className="fb-touch-target flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted"
           >

@@ -177,7 +177,7 @@ function InlineInputRow({ placeholder, indent, onSave, onCancel }: InlineInputRo
         onBlur={commit}
         style={{
           flex: 1,
-          fontSize: 13,
+          fontSize: 16,
           color: T.fg,
           background: 'transparent',
           border: 'none',
@@ -228,7 +228,7 @@ function InlineRename({ value: initial, onSave, onCancel, style }: InlineRenameP
       style={{
         flex: 1,
         minWidth: 0,
-        fontSize: 14,
+        fontSize: 16,
         fontWeight: 700,
         color: T.fg,
         background: 'transparent',
@@ -1088,7 +1088,7 @@ export function CategoriesHub() {
                 paddingRight: searchQuery ? 48 : 10,
                 paddingTop: 8,
                 paddingBottom: 8,
-                fontSize: 13,
+                fontSize: 16,
                 borderRadius: 12,
                 backgroundColor: T.bgSoft,
                 border: 'none',

@@ -216,7 +216,7 @@
   },
   "search": {
     "label": "Search all months",
-    "placeholder": "Shop, category or amount",
+    "placeholder": "Name, category or amount",
     "clear": "Clear search",
     "found": "Found over all time: {n}",
     "loading": "looking through earlier months…",
@@ -284,6 +284,7 @@
     "lessThanPrevious": "{p}% less than the month before"
   },
   "account": {
+    "changeName": "Change name",
     "title": "Settings",
     "theme": "Theme",
     "dark": "Dark",
@@ -736,7 +737,10 @@
     "colSaved": "Saved",
     "colLeft": "Left",
     "allJson": "Download all data (JSON)",
-    "allJsonFailed": "The copy could not be made. Check the connection and try again."
+    "allJsonFailed": "The copy could not be made. Check the connection and try again.",
+    "ready": "The file is ready",
+    "readyHint": "Tap Save and choose “Save to Files”.",
+    "saveFile": "Save"
   },
   "common": {
     "earlier": "Earlier",
@@ -832,7 +836,8 @@
       "help": "Show input examples",
       "send": "Send",
       "listening": "Listening…",
-      "receipt": "Photograph a receipt"
+      "receipt": "Photograph a receipt",
+      "voiceFailed": "Couldn’t hear that. You can also dictate with the microphone on the phone’s keyboard."
     },
     "help": {
       "title": "How to use",
@@ -1070,6 +1075,8 @@
     "emptyHint": "Create your first category to log an expense"
   },
   "outbox": {
+    "down": "The phone interrupted the app. What you recorded is kept; it needs a restart.",
+    "restart": "Restart",
     "offline": "No internet. New entries are kept on this device and sent by themselves.",
     "offlineWaiting": "No internet. Kept on this device: {n}. They will be sent by themselves.",
     "waitingCount": "Waiting to be sent: {n}",

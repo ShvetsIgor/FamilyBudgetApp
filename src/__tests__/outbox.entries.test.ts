@@ -22,8 +22,9 @@ import {
   changeExpense, changeIncome, removeExpenseEntry, removeIncomeEntry, restoreExpenseEntry, retryPending, saveExpense, saveIncome, SAVE_LIMIT_MS,
 } from '@/features/outbox/entries';
 import { flushOutbox } from '@/features/outbox/flushOutbox';
-import { getItem, listItems } from '@/features/outbox/outboxStorage';
+import { getItem, listItems, putItem } from '@/features/outbox/outboxStorage';
 import { NeedsConnectionError } from '@/shared/utils/connection';
+import { isFirestoreDown, onFirestoreDown } from '@/shared/utils/firestoreHealth';
 
 const online = (value: boolean) => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(value);
 const expense = (over = {}) => ({
@@ -90,6 +91,57 @@ describe('saving', () => {
     await vi.advanceTimersByTimeAsync(SAVE_LIMIT_MS);
     await expect(saving).resolves.toMatchObject({ pending: 'waiting' });
     expect(getItem('u', 'op')?.tried).toBe(true);
+  });
+
+  it('lies on the device before the server is asked, and only one of them sends it', async () => {
+    let answer!: () => void;
+    const booked = server();
+    const add = m.addExpense.getMockImplementation()!;
+    m.addExpense.mockImplementation(async (input) => { await new Promise<void>((resolve) => { answer = resolve; }); return add(input); });
+    const saving = saveExpense(expense());
+    // The phone may close the app right here
+    expect(getItem('u', 'op')).toMatchObject({ tried: true, input: { amount: 20 } });
+    await flushOutbox('u', view);
+    expect(m.addExpense).toHaveBeenCalledOnce();
+    expect(view.show).not.toHaveBeenCalled();
+    answer();
+    expect((await saving).pending).toBeUndefined();
+    expect(booked.size).toBe(1);
+    expect(listItems('u')).toEqual([]);
+  });
+
+  it('a deletion made in another tab during the save outlives it', async () => {
+    let answer!: () => void;
+    const booked = server();
+    const add = m.addExpense.getMockImplementation()!;
+    m.addExpense.mockImplementationOnce(async (input) => { await new Promise<void>((resolve) => { answer = resolve; }); return add(input); });
+    const saving = saveExpense(expense());
+    putItem({ ...getItem('u', 'op')!, deleted: true, rev: 1 });
+    answer();
+    await saving;
+    expect(getItem('u', 'op')).toMatchObject({ deleted: true });
+    await flushOutbox('u', view);
+    expect(booked.size).toBe(0);
+    expect(listItems('u')).toEqual([]);
+  });
+
+  it('still saves to the server on a device that stores nothing', async () => {
+    server();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+    expect((await saveExpense(expense())).pending).toBeUndefined();
+  });
+
+  it('keeps the entry when the phone has cut Firestore off, and asks for a restart', async () => {
+    const told = vi.fn();
+    const stop = onFirestoreDown(told);
+    m.addExpense.mockRejectedValue(new Error('FIRESTORE (12.19.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: b815)'));
+    await expect(saveExpense(expense())).resolves.toMatchObject({ id: 'op', pending: 'waiting' });
+    await flushOutbox('u', view);
+    expect(getItem('u', 'op')).toMatchObject({ tried: true });
+    expect(getItem('u', 'op')?.refused).toBeUndefined();
+    expect(told).toHaveBeenCalledOnce();
+    expect(isFirestoreDown()).toBe(true);
+    stop();
   });
 
   it('does not hide a real refusal or a wrong amount behind the queue', async () => {

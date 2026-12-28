@@ -47,7 +47,12 @@ export function clearLocalAccountData(uid: string, storage: Pick<Storage, 'lengt
   for (const key of keys) storage.removeItem(key);
 }
 
-export async function deleteMyAccount(password: string): Promise<{ ok: true } | { ok: false; reason: DeleteAccountError }> {
+/**
+ * `begin` is asked right before the point of no return. Nothing is deleted when
+ * it says no: the person may have closed the sheet while a Google page was open,
+ * and a confirmation arriving after that must not count.
+ */
+export async function deleteMyAccount(password: string, begin: () => boolean): Promise<{ ok: true } | { ok: false; reason: DeleteAccountError }> {
   const reauthError = await reauthenticate(password);
   if (reauthError) return { ok: false, reason: reauthError };
   const auth = getFirebaseAuth();
@@ -55,6 +60,7 @@ export async function deleteMyAccount(password: string): Promise<{ ok: true } | 
   if (!user) return { ok: false, reason: 'reauth_required' };
   try {
     const token = await user.getIdToken(true);
+    if (!begin()) return { ok: false, reason: 'reauth-cancelled' };
     const response = await fetch('/api/account/delete', {
       method: 'POST', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store',
     });

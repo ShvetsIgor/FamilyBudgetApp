@@ -12,7 +12,11 @@ import { setCategories, setFolders } from '@/features/categories/store/categorie
 import { hydrateSuggestionMemory } from '@/features/expenses/store/suggestionMemorySlice';
 import { seedDefaultCategories } from '@/features/categories/services/categoriesService';
 import { dropSubscription } from '@/features/reminders/pushClient';
+import { withLimit } from '@/shared/utils/connection';
 import type { UserProfile } from '@/shared/types';
+
+/** Storage on an iPhone can hang for good; then the screen with «Retry», which loads the page anew, is the way out. */
+const PROFILE_LIMIT_MS = 15_000;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const dispatch = useDispatch<AppDispatch>();
@@ -76,7 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         dispatch(beginSession());
       }
       try {
-        const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
+        const userDoc = await withLimit(getDoc(doc(db, 'users', firebaseUser.uid)), PROFILE_LIMIT_MS);
         if (!isCurrent()) return;
         if (!userDoc.exists()) {
           // Auth can arrive before registration creates its profile. A forced

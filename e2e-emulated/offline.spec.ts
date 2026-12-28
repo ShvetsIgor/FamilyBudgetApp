@@ -149,3 +149,19 @@ test('the app opens on any of its screens without the internet', async ({ page, 
   await context.setOffline(false);
   await expect(page.getByText('Can’t reach the server')).toHaveCount(0, { timeout: 30_000 });
 });
+
+test('an app closed in the middle of saving still has the entry', async ({ page, request }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'New Expense', exact: true }).click();
+  await press(page, '9');
+  // Asked, and no answer yet
+  const silent = /127\.0\.0\.1:8090/;
+  await page.route(silent, () => {});
+  await page.getByRole('button', { name: /Save receipt ₪9/ }).click();
+  await page.goto('about:blank');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  expect((await booked(request)).amounts).not.toContain(9);
+  await page.goto('/home');
+  await expectBooked(request, [7, 9, 33, 38, 44]);
+  await expect(recent(page, 9)).toBeVisible();
+});

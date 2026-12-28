@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Check, ChevronLeft, Pencil, Plus, Search, X } from 'lucide-react';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
 import { useIsDesktop } from '@/shared/hooks/useIsDesktop';
+import { useHoldBackSwipe } from '@/shared/hooks/useHoldBackSwipe';
 import { useT } from '@/shared/hooks/useT';
 import { cn } from '@/shared/utils/cn';
 import type { Category } from '@/shared/types';
@@ -59,6 +60,7 @@ export function CategoryFolderPickerSheet({
   onClose,
   ...props
 }: Props) {
+  useHoldBackSwipe(open);
   if (!open) return null;
 
   return (

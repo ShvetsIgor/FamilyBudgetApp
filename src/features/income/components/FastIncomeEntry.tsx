@@ -186,7 +186,7 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
 
       {/* ── Top bar ── */}
       <div className="flex items-center gap-2 px-4 pt-1 pb-0.5 shrink-0">
-        <button onClick={goBack} className="p-1.5 rounded-full hover:bg-muted transition-colors" aria-label={t('common.close')}>
+        <button type="button" onClick={goBack} className="fb-touch-target flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-muted transition-colors" aria-label={t('common.close')}>
           <X className="h-4 w-4" />
         </button>
         {initialIncome ? (
@@ -356,7 +356,7 @@ export function FastIncomeEntry({ initialIncome }: { initialIncome?: Serializabl
             <button
               key={m.value}
               onClick={() => setMethod(m.value)}
-              className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-bold transition-all border"
+              className="flex-1 flex items-center justify-center min-h-11 gap-1 rounded-xl text-[11px] font-bold transition-all border"
               style={{
                 background: sel ? catColor + '18' : 'hsl(var(--card))',
                 borderColor: sel ? catColor : 'transparent',

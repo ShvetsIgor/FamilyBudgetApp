@@ -8,10 +8,11 @@ import {
 import { nextIncomeDueDate, type AddRecurringIncomeInput } from '@/features/income/services/recurringIncomeService';
 import type { SerializableExpense, SerializableIncome, SerializableRecurringPayment } from '@/shared/types';
 import { isConnectionError, isOffline, NeedsConnectionError, withLimit } from '@/shared/utils/connection';
+import { noteFirestoreDown } from '@/shared/utils/firestoreHealth';
 import { toLocalDateKey } from '@/shared/utils/dateKey';
 import { deleteLinkedMessages, editLinkedCards } from './linkedMessages';
 import {
-  dropItem, getItem, pendingExpense, pendingIncome, putItem, type ExpenseItem, type IncomeItem, type OutboxItem,
+  dropItem, getItem, isBeingSaved, pendingExpense, pendingIncome, putItem, whileSaving, type ExpenseItem, type IncomeItem, type OutboxItem,
 } from './outboxStorage';
 
 /**
@@ -39,19 +40,39 @@ export async function sendItem(item: OutboxItem): Promise<SerializableExpense | 
 async function sendOrQueue(item: OutboxItem): Promise<OutboxItem | SerializableExpense | SerializableIncome> {
   // The same question answered again while its entry still waits
   const waiting = getItem(item.userId, item.id);
-  if (waiting && !waiting.deleted) return waiting;
-  let tried = false;
-  if (!isOffline()) {
-    try {
-      return await withLimit(sendItem(item), SAVE_LIMIT_MS);
-    } catch (error) {
-      if (!isConnectionError(error)) throw error;
-      tried = true; // the commit may have landed, or may still land
-    }
+  if (waiting && !waiting.deleted && !isBeingSaved(item.id)) return waiting;
+  if (isOffline()) {
+    const queued = { ...item, tried: false };
+    putItem(queued);
+    return queued;
   }
-  const queued = { ...item, tried };
-  putItem(queued);
+  const queued = { ...item, tried: true }; // the commit may land even when no answer comes
+  // Another tab shows the copy as waiting, and it may be corrected or deleted there meanwhile
+  const untouched = () => getItem(item.userId, item.id)?.rev === queued.rev;
+  let kept = false;
+  const saved = await whileSaving(item.id, async () => {
+    // Kept here before the server is asked: a phone may close the app at any
+    // moment, and the entry would be in neither place. A deletion that still
+    // has to reach the server stays as it is.
+    kept = !waiting?.deleted && quietly(() => putItem(queued));
+    try {
+      const entry = await withLimit(sendItem(item), SAVE_LIMIT_MS);
+      if (kept && untouched()) quietly(() => dropItem(item.userId, item.id));
+      return entry;
+    } catch (error) {
+      if (isConnectionError(error) || noteFirestoreDown(error)) return null;
+      if (kept && untouched()) quietly(() => dropItem(item.userId, item.id));
+      throw error;
+    }
+  });
+  if (saved) return saved;
+  if (!kept || !getItem(item.userId, item.id) || untouched()) putItem(queued);
   return queued;
+}
+
+/** A device that stores nothing can still save to the server. */
+function quietly(work: () => void): boolean {
+  try { work(); return true; } catch { return false; }
 }
 
 const newItem = (userId: string, operationId?: string) => {
@@ -91,7 +112,12 @@ const touched = (item: OutboxItem) => ({
 /** Saved entries change on the server only: both versions may exist, and this device cannot know which is newer. */
 async function onServer<T>(work: () => Promise<T>): Promise<T> {
   if (isOffline()) throw new NeedsConnectionError();
-  return work();
+  try {
+    return await work();
+  } catch (error) {
+    noteFirestoreDown(error);
+    throw error;
+  }
 }
 
 export async function changeExpense(input: UpdateExpenseInput): Promise<SerializableExpense> {

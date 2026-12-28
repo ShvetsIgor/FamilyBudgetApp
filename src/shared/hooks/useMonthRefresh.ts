@@ -7,6 +7,7 @@ import { syncMonthExpenses } from '@/features/expenses/store/expensesSlice';
 import { fetchMonthIncome } from '@/features/income/services/incomeService';
 import { isIncomeBookingDue, loadCurrentMonthIncomes } from '@/features/income/services/incomeStartupService';
 import { setIncomeStatus, syncMonthIncome } from '@/features/income/store/incomeSlice';
+import { noteFirestoreDown } from '@/shared/utils/firestoreHealth';
 import { knownIdsOf } from '@/shared/utils/syncMonth';
 import { toLocalDateKey, toLocalMonthKey } from '@/shared/utils/dateKey';
 
@@ -63,7 +64,7 @@ export function useMonthRefresh() {
           // Not booked for lack of a connection: the next return tries again
           if (!bookingFailed) dayRef.current = today;
         }),
-    ]).catch(() => {}); // offline: what is loaded stays, the next return tries again
+    ]).catch(noteFirestoreDown); // offline: what is loaded stays, the next return tries again
   }, [userId, appStore, dispatch]);
 
   useEffect(() => {

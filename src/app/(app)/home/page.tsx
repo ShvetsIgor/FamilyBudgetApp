@@ -1271,7 +1271,6 @@ export default function HomePage() {
           disabled={typing || !categoriesReady} keepTyping={readingQueue && categoriesReady}
           onSend={handleHomeSend}
           onPhoto={handleHomePhoto}
-          onPlus={() => router.push('/expenses/new')}
         />
         {sheet}
         {helpOpen && <HelpSheet onClose={() => setHelpOpen(false)} />}

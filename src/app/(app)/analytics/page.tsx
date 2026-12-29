@@ -15,7 +15,7 @@ import { formatAmount } from '@/shared/utils/currency';
 import { formatCurrencyTotals } from '@/shared/utils/currencyTotals';
 import { aggregateTopCategories, pieSlices } from '@/features/categories/utils/statsAggregation';
 import { StickerIcon } from '@/features/categories/components/CategoryIcon';
-import { ReportCategoryList } from '@/features/analytics/components/ReportCategoryList';
+import { MAX_SHOWN, ReportCategoryList } from '@/features/analytics/components/ReportCategoryList';
 import { loadReport, type ReportData } from '@/features/analytics/services/reportService';
 import { daysCountedInMonth } from '@/features/analytics/utils/daysCountedInMonth';
 import { REPORT_RANGES, reportMonthKeys, type ReportRange } from '@/features/analytics/utils/reportRange';
@@ -197,8 +197,8 @@ export default function ReportsPage() {
 
   const rows = aggregateTopCategories(months, categories)
     .map((c) => ({ catId: c.catId, name: t.cat(c.name), amount: c.total, color: c.color, icon: c.icon }));
-  // The list shows every category; only the chart folds the smallest into one slice
-  const pieData = pieSlices(rows, 8, (amount) => ({
+  // The chart folds the smallest into one slice, the list under it folds the same ones
+  const pieData = pieSlices(rows, MAX_SHOWN, (amount) => ({
     catId: '__rest', name: t('stats.restCategories'), amount, color: '#9CA3AF', icon: 'box',
   }));
   const weekPoints = week.map(({ isoDate, amount }) => ({

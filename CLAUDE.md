@@ -42,6 +42,7 @@ Core principle:
 - Visual theme is `mist | press`; dark mode is a separate boolean and must not be inferred from `theme`
 - `<html>` owns `data-theme="mist|press"` and the `dark` class independently through `ThemeProvider`
 - `/home` is the main expense-entry path: «Главная» on a phone (balance, latest entries, one open question, input line), the chat on desktop
+- Phone tabs: Home, Transactions, Savings, Recurring, Reports. The budget and the categories are settings, not tabs; the one Add button is in the header
 - `/categories` is an advanced cleanup/library screen, not a primary navigation flow
 - `/expenses` should present split purchases by merchant context when that context exists, while analytics still stay category-based
 - Category reset is allowed to leave expense folders empty; expense-side library entities should only appear after explicit activation or explicit chat choice
@@ -336,6 +337,10 @@ Runtime contract update:
 - Family category names are resolved one `getDoc` at a time on purpose: `firestore.rules` allows `list` on `categories/{uid}` to the owner only, so members can `get` a sibling's non-private category but never enumerate them. Each distinct (member, category) is read once per load; nothing is cached across loads, so a privacy change or an account switch cannot reuse earlier metadata.
 
 ## Change Log
+
+- **2026-12-29** — Latest commit `419c39d6`: Record the morning summary and chat history release.
+
+- **2026-12-29** — Five clear places on a phone, one plus, and a shorter report. **Tab bar**: Home, Transactions, Savings, Recurring, Reports. «Plan» and its tiles (`PlanTabs`) are gone; the Recurring tab carries a red count of payments due or overdue, the same number as the folded line on `/expenses` (keep the two rules in step). **Budget** is set once, so it is not a place: it opens from the card on Home, from the month's total on `/expenses` (`TotalBlock`, both say «Budget ›») and from Settings → Budget and limits. `/budget` and `/categories` have a Back button that returns to the screen they were opened from; `shared/utils/canGoBack.ts` asks the Navigation API first, since `history.length` also counts what lies ahead. **Header** (`ChatHeader`): the app's name on Home (`Brand`, shared with the sidebar), and the only Add button, on Home, both lists and Reports (`ADD_ROUTES`); it adds an income on `/income`, an expense elsewhere. `AddFab` and the plus of the phone's input line are deleted. Savings and Recurring have no plus in the header on purpose: their own labelled buttons say what they add. The plus stands before the bell and the gear, so those two never move between screens. **Reports**: more than 8 categories show the largest 7 and one line «More categories: n» with their sum, the same split as the chart (`MAX_SHOWN`); a category over its limit is never folded, and a row just edited stays until the list is folded again. On `/expenses` an exceeded monthly budget now says by how much instead of «100%, 0 left». Tests: `analytics.categoryList` (4), `nav.simplified` rewritten, E2E `navigation`, `plan`, `statistics`, `home`. Baseline: lint clean, tsc clean, unit **1480**, rules **94**, E2E **62** + smoke **14**, build clean; rules untouched.
 
 - **2026-12-29** — Latest commit `ea00fc7c`: Record the rename and limit warnings release.
 

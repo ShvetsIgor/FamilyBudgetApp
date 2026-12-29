@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/store/store';
 import { useT } from '@/shared/hooks/useT';
 import { saveBudget } from '@/features/budget/services/budgetService';
@@ -11,7 +12,10 @@ import type { Currency } from '@/shared/types';
 
 interface Row { catId: string; name: string; amount: number; color: string; icon: string }
 
-/** Every category of the period. In a one-month report, tapping one sets its monthly limit. */
+/** More than this fold away; the chart keeps as many slices, the last being «everything else». */
+export const MAX_SHOWN = 8;
+
+/** Every category of the period, the small ones under one line that names their sum. In a one-month report, tapping one sets its monthly limit. */
 export function ReportCategoryList({ rows, total, currency, showLimits }: {
   rows: Row[];
   total: number;
@@ -25,6 +29,13 @@ export function ReportCategoryList({ rows, total, currency, showLimits }: {
   const categories = useAppSelector((s) => s.categories.expense);
   const [editing, setEditing] = useState<{ catId: string; value: string } | null>(null);
   const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+  // A row must not vanish under the finger that has just raised its limit
+  const [edited, setEdited] = useState<string[]>([]);
+  const isOver = (row: Row) => showLimits && (limits[row.catId] ?? 0) > 0 && row.amount - limits[row.catId] >= 0.005;
+  // One folded row would save nothing, and one over its limit must not hide
+  const folded = rows.length > MAX_SHOWN ? rows.slice(MAX_SHOWN - 1).filter((row) => !isOver(row) && !edited.includes(row.catId)) : [];
+  const shown = open ? rows : rows.filter((row) => !folded.includes(row));
 
   function save() {
     if (!userId || !editing) return;
@@ -33,6 +44,7 @@ export function ReportCategoryList({ rows, total, currency, showLimits }: {
     const limit = Math.max(0, parseFloat(value) || 0);
     setFailed(false);
     setEditing(null);
+    setEdited((ids) => [...ids, catId]);
     dispatch(setBudgetLimit({ categoryId: catId, limit }));
     // Not awaited: offline the promise stays pending until the connection
     // returns. A refused write puts the old limit back.
@@ -46,9 +58,9 @@ export function ReportCategoryList({ rows, total, currency, showLimits }: {
     <div className="flex flex-col">
       {showLimits && <p className="mb-1 text-xs text-muted-foreground">{t('stats.editHint')}</p>}
       {failed && <p role="alert" className="mb-1 text-sm text-destructive">{t('budget.saveError')}</p>}
-      {rows.map((row) => {
+      {shown.map((row) => {
         const limit = showLimits ? (limits[row.catId] ?? 0) : 0;
-        const over = limit > 0 && row.amount > limit;
+        const over = isOver(row);
         const share = total > 0 ? (row.amount / total) * 100 : 0;
         const width = Math.min(100, limit > 0 ? (row.amount / limit) * 100 : share);
         // Deleted categories still appear here via monthlyStats (as 'Other');
@@ -118,6 +130,18 @@ export function ReportCategoryList({ rows, total, currency, showLimits }: {
           </div>
         );
       })}
+      {folded.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => { setOpen(!open); if (open) setEdited([]); }}
+          className="flex min-h-12 w-full items-center gap-2 pt-1 text-left text-sm font-bold text-primary"
+        >
+          <span className="min-w-0 flex-1 truncate">{open ? t('stats.collapse') : t('stats.moreCategories', { n: folded.length })}</span>
+          {!open && <span className="shrink-0 tabular-nums">{formatAmount(folded.reduce((sum, row) => sum + row.amount, 0), currency)}</span>}
+          <ChevronDown size={18} strokeWidth={2.4} className={open ? 'rotate-180' : ''} aria-hidden />
+        </button>
+      )}
     </div>
   );
 }

@@ -32,7 +32,6 @@ interface HomeScreenProps {
   keepTyping: boolean;
   onSend: (text: string) => void;
   onPhoto: (file: File) => void;
-  onPlus: () => void;
 }
 
 /**
@@ -41,7 +40,7 @@ interface HomeScreenProps {
  */
 export function HomeScreen({
   summary, days, now, loaded, loadFailed, onReload, question, progress, waiting, onDropWaiting, notice, prefill, undo, onUndo,
-  disabled, keepTyping, onSend, onPhoto, onPlus,
+  disabled, keepTyping, onSend, onPhoto,
 }: HomeScreenProps) {
   const t = useT();
   const [closedNotice, setClosedNotice] = useState<string | null>(null);
@@ -114,7 +113,7 @@ export function HomeScreen({
         key={prefill?.key ?? 0}
         initialValue={prefill?.text}
         examples={question || undo ? undefined : [example, t('chat.help.tip12.example')]}
-        onSend={onSend} onPhoto={onPhoto} onPlus={onPlus} disabled={disabled} keepTyping={keepTyping}
+        onSend={onSend} onPhoto={onPhoto} disabled={disabled} keepTyping={keepTyping}
       />
     </div>
   );

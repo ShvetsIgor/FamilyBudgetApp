@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   MessageCircle, List, BarChart2,
@@ -12,6 +11,7 @@ import { signOut } from '@/features/auth/services/authService';
 import { useAppSelector } from '@/store/store';
 import { useT } from '@/shared/hooks/useT';
 import { cn } from '@/shared/utils/cn';
+import { Brand } from './Brand';
 
 const NAV_SECTIONS = [
   {
@@ -57,14 +57,7 @@ export function Sidebar() {
     <aside className="hidden lg:flex w-[260px] shrink-0 flex-col h-screen border-r border-border bg-background overflow-y-auto">
       {/* Logo */}
       <div className="flex items-center h-16 px-5 border-b border-border shrink-0">
-        <Link href="/home" className="flex items-center gap-2.5">
-          <Image src="/logo-mark.svg" alt="" width={32} height={32} priority className="h-8 w-8" />
-          <span className="text-[15px] font-bold tracking-tight leading-none">
-            <span className="text-primary">family</span>
-            <span className="text-foreground/40">.</span>
-            <span className="text-foreground">budget</span>
-          </span>
-        </Link>
+        <Link href="/home"><Brand className="text-[15px]" /></Link>
       </div>
 
       {/* Nav */}

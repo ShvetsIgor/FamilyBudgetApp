@@ -38,6 +38,7 @@ import { getEffectiveBudget } from '@/features/budget/utils/effectiveBudget';
 import { buildMemberColorMap } from '@/features/family/utils/memberColors';
 import { fetchFamilyMonthExpenses, setExpenseReaction, type FamilyExpense, type FamilyMonthData } from '@/features/family/services/familyBudgetService';
 import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
 import { FamilyLimitView } from '@/features/family/components/FamilyLimitView';
 import { useFreshFamily } from '@/features/family/hooks/useFreshFamily';
 import { useReturnCount } from '@/shared/hooks/useReturnCount';
@@ -69,6 +70,11 @@ function dateLabel(dateStr: string, t: (key: string) => string, locale: Locale, 
 function withReaction(reactions: Record<string, string> | undefined, uid: string, emoji: string | null) {
   const { [uid]: _mine, ...others } = reactions ?? {};
   return emoji ? { ...others, [uid]: emoji } : others;
+}
+
+/** The month's total: a way to the budget, or a plain block when it holds links of its own. */
+function TotalBlock({ href, ...rest }: { href?: string; className: string; style: React.CSSProperties; children: React.ReactNode }) {
+  return href ? <Link href={href} data-testid="month-total" {...rest} /> : <div {...rest} />;
 }
 
 export default function ExpensesPage() {
@@ -309,7 +315,9 @@ export default function ExpensesPage() {
   // monthly limit here. Never in family view: the personal budget must not be
   // compared against a family (possibly multi-currency) total.
   const monthBudget = !isFamilyView && effBudget.mode === 'monthly' ? effBudget.monthlyLimit : 0;
-  const budgetPct = monthBudget > 0 ? Math.min(100, Math.round((monthTotal / monthBudget) * 100)) : 0;
+  const budgetPct = monthBudget > 0 ? Math.round((monthTotal / monthBudget) * 100) : 0;
+  // To the cent: a sum of fractions may miss an exact match by a hair
+  const budgetLeft = Math.round((monthBudget - monthTotal) * 100) / 100;
 
   return (
     <div className="lg:grid lg:grid-cols-3 lg:gap-6 lg:items-start">
@@ -321,47 +329,43 @@ export default function ExpensesPage() {
           <SearchSummary kind="expense" found={found.expenses} other={found.incomes.length}
             loading={found.loading} failed={found.failed} onRetry={found.retry} />
         ) : (
-        /* Header — architectural: large number + budget bar */
-        <div className="px-4 pt-6 pb-4 lg:px-0 lg:pt-0" style={{ borderBottom: '2px solid hsl(var(--foreground))', background: 'hsl(var(--card))' }}>
-          <p style={{ fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'hsl(var(--muted-foreground))', marginBottom: 8 }}>
-            {format(parseISO(selectedMonth + '-01'), 'LLLL yyyy', { locale: dfLocale })}
-          </p>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-            <div>
-              <div style={{ fontSize: isFamilyView && familyTotals.length > 1 ? 26 : 44, fontWeight: 900, letterSpacing: '-0.04em', lineHeight: 1.05 }}>
-                {isFamilyView
-                  ? (familyTotals.length > 0 ? formatCurrencyTotals(familyTotals, { sign: '-', fallback: currency }) : formatAmount(0, currency))
-                  : `${monthTotal > 0 ? '-' : ''}${formatAmount(monthTotal, currency)}`}
-              </div>
-              {!isFamilyView && own.others.length > 0 && (
-                <p style={{ marginTop: 4, fontSize: 13, fontWeight: 700, color: 'hsl(var(--muted-foreground))' }}>
-                  {formatCurrencyTotals(own.others, { sign: '-', fallback: currency })}
-                </p>
-              )}
-            </div>
-            {monthBudget > 0 && (
-              <button onClick={() => router.push('/budget')} style={{ textAlign: 'right' }}>
-                <p style={{ fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase', color: 'hsl(var(--muted-foreground))' }}>
-                  {t('expenses.budget')}
-                </p>
-                <p style={{ fontSize: 16, fontWeight: 800 }}>
-                  {formatAmount(monthBudget, currency)}
-                </p>
-              </button>
+        /* Header — architectural: large number + budget bar. Own totals open the
+           budget they are measured against, like the card on Home. */
+        <TotalBlock href={isFamilyView ? undefined : '/budget'} className="block px-4 pt-3 pb-4 lg:px-0 lg:pt-0" style={{ borderBottom: '2px solid hsl(var(--foreground))', background: 'hsl(var(--card))' }}>
+          <div className="flex min-h-8 items-center justify-between gap-3">
+            <p style={{ fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'hsl(var(--muted-foreground))' }}>
+              {format(parseISO(selectedMonth + '-01'), 'LLLL yyyy', { locale: dfLocale })}
+            </p>
+            {!isFamilyView && (
+              <span className="flex shrink-0 items-center text-[13px] font-bold text-primary">
+                {t('nav.budget')}<ChevronRight size={16} strokeWidth={2.4} aria-hidden />
+              </span>
             )}
           </div>
+          <div style={{ fontSize: isFamilyView && familyTotals.length > 1 ? 26 : 44, fontWeight: 900, letterSpacing: '-0.04em', lineHeight: 1.05 }}>
+            {isFamilyView
+              ? (familyTotals.length > 0 ? formatCurrencyTotals(familyTotals, { sign: '-', fallback: currency }) : formatAmount(0, currency))
+              : `${monthTotal > 0 ? '-' : ''}${formatAmount(monthTotal, currency)}`}
+          </div>
+          {!isFamilyView && own.others.length > 0 && (
+            <p style={{ marginTop: 4, fontSize: 13, fontWeight: 700, color: 'hsl(var(--muted-foreground))' }}>
+              {formatCurrencyTotals(own.others, { sign: '-', fallback: currency })}
+            </p>
+          )}
           {monthBudget > 0 && (
             <div style={{ marginTop: 12 }}>
               <div style={{ height: 3, background: 'hsl(var(--muted))' }}>
                 <div style={{
                   height: '100%',
-                  width: `${budgetPct}%`,
+                  width: `${Math.min(100, budgetPct)}%`,
                   background: budgetPct > 85 ? 'hsl(var(--destructive))' : 'hsl(var(--foreground))',
                   transition: 'width 0.4s ease',
                 }} />
               </div>
-              <p style={{ marginTop: 4, fontSize: 10, color: 'hsl(var(--muted-foreground))' }}>
-                {budgetPct}% · {t('expenses.budgetLeft')} {formatAmount(Math.max(0, monthBudget - monthTotal), currency)}
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                {t('budget.pctOf', { p: budgetPct, total: formatAmount(monthBudget, currency) })} · <span className={budgetLeft < 0 ? 'font-bold text-destructive' : undefined}>
+                  {t(budgetLeft < 0 ? 'expenses.budgetOver' : 'expenses.budgetLeft')} {formatAmount(Math.abs(budgetLeft), currency)}
+                </span>
               </p>
             </div>
           )}
@@ -378,7 +382,7 @@ export default function ExpensesPage() {
               </Link>
             </div>
           )}
-        </div>
+        </TotalBlock>
         )}
 
         {/* Mine / Family toggle */}

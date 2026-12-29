@@ -6,15 +6,16 @@ const base = `http://${FIRESTORE_EMULATOR_HOST}:${FIRESTORE_EMULATOR_PORT}/v1/pr
 
 test('each place has one way in on a phone', async ({ page }) => {
   await login(page, GRACE.email);
-  // Home carries no second Add button, no bin and no verification card
+  // Home carries the name, no second Add button, no bin and no verification card
+  await expect(page.getByText('family.budget')).toBeVisible();
   await expect(page.getByPlaceholder('Add expense…')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'New Expense' })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'New Expense' })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Clear chat' })).toHaveCount(0);
   await expect(page.getByText('Verify your email')).toHaveCount(0);
 
   // No menu: reports have a tab, settings a gear, categories live inside settings
   const tabBar = page.getByRole('navigation', { name: 'Primary navigation' });
-  await expect(tabBar.getByRole('link')).toHaveText(['Home', 'Transactions', 'Plan', 'Reports']);
+  await expect(tabBar.getByRole('link')).toHaveText(['Home', 'Transactions', 'Savings', 'Recurring', 'Reports']);
   await expect(page.getByRole('button', { name: 'More' })).toHaveCount(0);
   await tabBar.getByRole('link', { name: 'Reports' }).click();
   await expect(page).toHaveURL(/\/analytics$/);
@@ -23,7 +24,10 @@ test('each place has one way in on a phone', async ({ page }) => {
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByRole('button', { name: 'Sign Out' })).toBeVisible();
   await page.locator('main a[href="/categories"]').click();
-  await page.getByRole('link', { name: 'Back to settings' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.locator('main a[href="/budget"]').click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page).toHaveURL(/\/account$/);
 
   // Income sits beside expenses under the same tab, and Add follows the list

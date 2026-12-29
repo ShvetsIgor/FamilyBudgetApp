@@ -10,8 +10,6 @@ import { inRoutes, SectionTabs, TRANSACTION_ROUTES } from './SectionTabs';
 import { useAppDispatch } from '@/store/store';
 import { setEntrySearch } from '@/features/ui/store/uiSlice';
 import { UpdateBanner } from './UpdateBanner';
-import { AddFab, hasAddFab } from './AddFab';
-import { cn } from '@/shared/utils/cn';
 import { ReminderBar } from '@/features/reminders/ReminderBar';
 import { ConnectionNotice } from '@/features/outbox/ConnectionNotice';
 import { LimitNotice } from '@/features/budget/components/LimitNotice';
@@ -65,7 +63,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <SectionTabs />
           <main className={isChat
             ? 'flex-1 flex flex-col overflow-hidden'
-            : cn('flex-1 overflow-y-auto md:px-6 md:*:mx-auto md:*:w-full md:*:max-w-[760px]', hasAddFab(pathname) && 'pb-20')}>
+            : 'flex-1 overflow-y-auto md:px-6 md:*:mx-auto md:*:w-full md:*:max-w-[760px]'}>
             {/* No transition on tab switches — on iOS a tab bar swaps screens
                 instantly; motion belongs to modal presentation (see the
                 .fb-sheet-enter overlays), not to lateral navigation. An animated
@@ -73,7 +71,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 the full-screen entry sheets under the header. */}
             {children}
           </main>
-          <AddFab />
           <MobileBottomNav />
         </div>
         {bell}

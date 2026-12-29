@@ -31,7 +31,7 @@ test('an old entry is opened from the chat history and deleted with its card', a
 
 test('the expense keypad is there at once, and Back never reopens a saved form', async ({ page }) => {
   await login(page, HEIDI.email);
-  await page.getByRole('button', { name: 'New Expense', exact: true }).click();
+  await page.getByRole('link', { name: 'New Expense', exact: true }).click();
   await page.waitForURL('**/expenses/new');
   await press(page, '45'); // no tap on the amount first
   await page.getByRole('button', { name: /Save receipt ₪45/ }).click();

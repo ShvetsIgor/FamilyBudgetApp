@@ -7,6 +7,12 @@ test('one report lists every category and its total, and the old address leads t
   await login(page, ERIN.email);
   await page.goto('/statistics');
   await expect(page).toHaveURL(/\/analytics$/);
+  // The small ones wait under one line: ₪30 + ₪20 + ₪10
+  await expect(page.getByText('Erin 4', { exact: true })).toBeVisible();
+  await expect(page.getByText('Erin 3', { exact: true })).toHaveCount(0);
+  const more = page.getByRole('button', { name: /More categories: 3/ });
+  await expect(more).toContainText(/₪\s*60/);
+  await more.click();
   for (let i = 1; i <= 10; i += 1) {
     await expect(page.getByText(`Erin ${i}`, { exact: true })).toBeVisible();
   }
@@ -36,7 +42,13 @@ test('a limit set in the report shows up in the budget, and the budget mode chan
     await page.getByLabel('Monthly limit (0 to remove)').fill(value);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
   }
-  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Plan' }).click();
+  // The budget is not a tab: it opens from the total it belongs to, and Back returns there
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Transactions' }).click();
+  await page.getByTestId('month-total').click();
+  await expect(page).toHaveURL(/\/budget$/);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/\/expenses$/);
+  await page.getByTestId('month-total').click();
   await expect(page.getByText(/₪\s*100 \/ ₪\s*80/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Change', exact: true }).click();

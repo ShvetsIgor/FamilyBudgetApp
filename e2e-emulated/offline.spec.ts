@@ -52,7 +52,7 @@ test('the form saves without the internet; the entry can be corrected, deleted, 
 
   // Two entries by the form, which was never opened before
   for (const amount of ['37', '12']) {
-    await page.getByRole('button', { name: 'New Expense', exact: true }).click();
+    await page.getByRole('link', { name: 'New Expense', exact: true }).click();
     await page.waitForURL('**/expenses/new');
     await press(page, amount);
     await page.getByRole('button', { name: new RegExp(`Save receipt ₪${amount}`) }).click();
@@ -92,7 +92,7 @@ test('the form saves without the internet; the entry can be corrected, deleted, 
 test('a network that answers nothing does not lose the entry, and it is booked once', async ({ page, request }) => {
   await start(page);
   await expect(recent(page, 38)).toBeVisible();
-  await page.getByRole('button', { name: 'New Expense', exact: true }).click();
+  await page.getByRole('link', { name: 'New Expense', exact: true }).click();
   await press(page, '7');
   // The phone shows a connection; Firestore gets nothing through it
   const dead = /127\.0\.0\.1:8090/;
@@ -152,7 +152,7 @@ test('the app opens on any of its screens without the internet', async ({ page, 
 
 test('an app closed in the middle of saving still has the entry', async ({ page, request }) => {
   await start(page);
-  await page.getByRole('button', { name: 'New Expense', exact: true }).click();
+  await page.getByRole('link', { name: 'New Expense', exact: true }).click();
   await press(page, '9');
   // Asked, and no answer yet
   const silent = /127\.0\.0\.1:8090/;

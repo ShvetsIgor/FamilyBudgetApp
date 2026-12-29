@@ -2,10 +2,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
-import type { SavingsGoal, SerializableExpense, SerializableRecurringPayment, UserProfile } from '@/shared/types';
+import type { SerializableExpense, SerializableRecurringPayment, UserProfile } from '@/shared/types';
 
-const nav = vi.hoisted(() => ({ pathname: '/home', push: vi.fn() }));
-vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname, useRouter: () => ({ push: nav.push }) }));
+const nav = vi.hoisted(() => ({ pathname: '/home', push: vi.fn(), back: vi.fn(), replace: vi.fn() }));
+vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname, useRouter: () => ({ push: nav.push, back: nav.back, replace: nav.replace }) }));
 const wipe = vi.hoisted(() => vi.fn());
 vi.mock('@/features/debug/services/resetUserDataService', () => ({ resetUserDataExceptCategories: wipe }));
 const reachServer = vi.hoisted(() => vi.fn());
@@ -18,15 +18,12 @@ vi.mock('@/shared/lib/firebase', async (importOriginal) => ({
 const clearAll = vi.hoisted(() => vi.fn());
 vi.mock('@/features/chat/services/messagesService', () => ({ clearAllMessages: clearAll }));
 
-vi.mock('@/features/savings/services/loadOwnGoals', () => ({ loadOwnGoals: async () => [{ id: 'g1' } as SavingsGoal] }));
-
 import { store } from '@/store/store';
 import { setUser } from '@/features/auth/store/authSlice';
 import { setRecurring } from '@/features/recurring/store/recurringSlice';
 import { setExpenses } from '@/features/expenses/store/expensesSlice';
 import { SectionTabs } from '@/shared/components/SectionTabs';
 import { MobileBottomNav } from '@/shared/components/MobileBottomNav';
-import { AddFab } from '@/shared/components/AddFab';
 import { setMessages } from '@/features/chat/store/chatSlice';
 import { ChatHeader } from '@/features/chat/components/ChatHeader';
 import { DataCard } from '@/features/account/DataCard';
@@ -47,28 +44,9 @@ describe('SectionTabs', () => {
     expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Expenses', 'Income']);
     expect(screen.getByRole('link', { current: 'page' })).toHaveAttribute('href', path);
   });
-  it.each(['/home', '/expenses/new', '/income/new', '/income/i1', '/expenses/e1/edit', '/budgeting'])('stays away from %s', (path) => {
+  it.each(['/home', '/expenses/new', '/income/new', '/income/i1', '/expenses/e1/edit', '/budget', '/savings', '/recurring'])('stays away from %s', (path) => {
     at(path, <SectionTabs />);
     expect(screen.queryByRole('navigation')).toBeNull();
-  });
-  it('keeps the plan group, including a detail screen', () => {
-    at('/recurring/r1', <SectionTabs />);
-    expect(screen.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/recurring');
-  });
-  it('says what each plan screen is for, then what it holds', async () => {
-    const link = (name: RegExp) => screen.getByRole('link', { name });
-    const user = store.getState().auth.user;
-    store.dispatch(setUser(null)); // a fresh session: nothing loaded yet
-    store.dispatch(setUser(user));
-    at('/budget', <SectionTabs />);
-    expect(link(/Savings/)).toHaveTextContent('save for a goal');
-    expect(link(/Recurring/)).toHaveTextContent('bills, subscriptions');
-    await waitFor(() => expect(link(/Savings/)).toHaveTextContent('goals: 1')); // loaded without opening Savings
-    const bill = (id: string, nextDueDate: string, isActive = true) => ({ id, nextDueDate, isActive }) as SerializableRecurringPayment;
-    act(() => { store.dispatch(setRecurring([bill('later', '2999-01-01'), bill('paused', '2000-01-01', false)])); });
-    expect(link(/Recurring/)).toHaveTextContent('active: 1');
-    act(() => { store.dispatch(setRecurring([bill('later', '2999-01-01'), bill('late', '2000-01-01')])); });
-    expect(link(/Recurring/)).toHaveTextContent('to pay: 1');
   });
 });
 
@@ -90,32 +68,69 @@ describe('MobileBottomNav', () => {
     at('/income/i1', <MobileBottomNav />);
     expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Transactions');
   });
+  it('counts the payments to make, and says nothing while there are none', () => {
+    const bill = (id: string, nextDueDate: string, isActive = true) => ({ id, nextDueDate, isActive }) as SerializableRecurringPayment;
+    at('/home', <MobileBottomNav />);
+    act(() => { store.dispatch(setRecurring([bill('later', '2999-01-01'), bill('paused', '2000-01-01', false)])); });
+    expect(screen.queryByRole('img')).toBeNull();
+    act(() => { store.dispatch(setRecurring([bill('later', '2999-01-01'), bill('late', '2000-01-01')])); });
+    expect(screen.getByRole('img', { name: 'to pay: 1' })).toHaveTextContent('1');
+    act(() => { store.dispatch(setRecurring([])); });
+  });
+  it('gives savings and recurring payments a tab each, details included', () => {
+    at('/recurring/r1', <MobileBottomNav />);
+    expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Recurring');
+    cleanup();
+    at('/savings', <MobileBottomNav />);
+    expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Savings');
+  });
   it('ends with Reports, not a menu', () => {
     at('/analytics', <MobileBottomNav />);
-    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Home', 'Transactions', 'Plan', 'Reports']);
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['Home', 'Transactions', 'Savings', 'Recurring', 'Reports']);
     expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Reports');
   });
 });
 
-describe('AddFab', () => {
-  it.each([['/expenses', 'New Expense', '/expenses/new'], ['/income', 'Add income', '/income/new']])('on %s adds what the list holds', (path, name, target) => {
-    at(path, <AddFab />);
+describe('ChatHeader', () => {
+  it.each([
+    ['/home', 'New Expense', '/expenses/new'], ['/expenses', 'New Expense', '/expenses/new'],
+    ['/analytics', 'New Expense', '/expenses/new'], ['/income', 'Add income', '/income/new'],
+  ])('on %s the plus adds an entry', (path, name, target) => {
+    at(path, <ChatHeader />);
     expect(screen.getByRole('link', { name })).toHaveAttribute('href', target);
   });
-  it.each(['/home', '/budget', '/income/i1', '/expenses/new'])('stays away from %s', (path) => {
-    at(path, <AddFab />);
-    expect(screen.queryByRole('link')).toBeNull();
+  it.each(['/savings', '/recurring', '/budget', '/account', '/categories', '/income/i1', '/expenses/new'])('%s has no plus', (path) => {
+    at(path, <ChatHeader />);
+    expect(screen.queryByRole('link', { name: /New Expense|Add income/ })).toBeNull();
   });
-});
-
-describe('ChatHeader', () => {
-  it('opens Settings from every screen, and Categories lead back to them', () => {
+  it('names the app on Home and the screen elsewhere', () => {
+    const { container } = at('/home', <ChatHeader />);
+    expect(container).toHaveTextContent('family.budget');
+    cleanup();
+    expect(at('/savings', <ChatHeader />).container).toHaveTextContent(/^Savings$/);
+  });
+  it('opens Settings from every screen, and the old chat leads back to them', () => {
     at('/home', <ChatHeader />);
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/account');
-    expect(screen.queryByRole('link', { name: 'Back to settings' })).toBeNull();
     cleanup();
-    at('/categories', <ChatHeader />);
+    at('/account/history', <ChatHeader />);
     expect(screen.getByRole('link', { name: 'Back to settings' })).toHaveAttribute('href', '/account');
+  });
+  it('leaves the budget for the screen it was opened from, or Home when there is none', () => {
+    const length = vi.spyOn(window.history, 'length', 'get').mockReturnValue(1);
+    at('/budget', <ChatHeader />);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(nav.replace).toHaveBeenCalledWith('/home');
+    length.mockReturnValue(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(nav.back).toHaveBeenCalledOnce();
+    length.mockRestore();
+    // What lies ahead counts in the length too: the browser knows better
+    vi.stubGlobal('navigation', { canGoBack: false });
+    nav.back.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(nav.back).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
 

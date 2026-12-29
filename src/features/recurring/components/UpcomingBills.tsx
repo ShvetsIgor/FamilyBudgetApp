@@ -70,7 +70,7 @@ export function UpcomingBills({ maxItems, compact = false, embedded = false, col
       if (!r.isActive) return false;
       const due = parseISO(r.nextDueDate);
       const days = differenceInCalendarDays(due, new Date());
-      // The folded line counts everything owed, like the Plan tile; the open list drops bills a week late
+      // The folded line counts everything owed, like the badge on the Recurring tab; the open list drops bills a week late
       return (collapsible || days >= -7) && due <= monthEnd;
     })
     .sort((a, b) => parseISO(a.nextDueDate).getTime() - parseISO(b.nextDueDate).getTime());

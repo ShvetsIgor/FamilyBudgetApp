@@ -9,7 +9,7 @@ import { HelpSheet } from './HelpSheet';
 
 interface ComposerProps {
   onSend: (text: string) => void;
-  /** Opens the entry form */
+  /** Opens the entry form; on a phone the plus is in the header */
   onPlus?: () => void;
   /** A receipt photo picked from the camera or the library */
   onPhoto?: (file: File) => void;

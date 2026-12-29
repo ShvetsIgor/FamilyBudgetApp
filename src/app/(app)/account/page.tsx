@@ -604,6 +604,7 @@ export default function AccountPage() {
         {/* Budget section */}
         {mobileLabel(t('common.budget'))}
         {mobileCard(<>
+          <Link href="/budget">{mobileRow(<StickerIcon icon="coin" color="#6FA287" className="h-6 w-6" />, '#6FA28722', t('account.budgetRow'))}</Link>
           <Link href="/categories">{mobileRow(<StickerIcon icon="box" color="#E07A5F" className="h-6 w-6" />, '#F2CC8F22', t('account.categories'))}</Link>
           <button type="button" className="w-full text-left" onClick={() => setHelpOpen(true)}>{mobileRow(<StickerIcon icon="star" color="#E07A5F" className="h-6 w-6" />, '#E07A5F22', t('chat.help.title'))}</button>
           <Link href="/account/history">{mobileRow(<StickerIcon icon="book" color="#8AA9D6" className="h-6 w-6" />, '#8AA9D622', t('home.history'))}</Link>

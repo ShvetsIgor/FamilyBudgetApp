@@ -1,14 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { Bell, ChevronLeft, Settings } from 'lucide-react';
+import { Bell, ChevronLeft, Plus, Settings } from 'lucide-react';
 import { useChatTokens } from '@/features/chat/styles/useChatTokens';
 import { useT } from '@/shared/hooks/useT';
+import { canGoBack } from '@/shared/utils/canGoBack';
 import { useAppSelector } from '@/store/store';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { Brand } from '@/shared/components/Brand';
 
 const MOBILE_PAGE_TITLES: Array<[string, string]> = [
-  ['/home', 'nav.home'],
   ['/account/history', 'home.history'],
   ['/expenses', 'nav.expenses'],
   ['/income', 'nav.income'],
@@ -20,6 +21,13 @@ const MOBILE_PAGE_TITLES: Array<[string, string]> = [
   ['/account', 'nav.settings'],
 ];
 
+/**
+ * Where the plus records an expense (an income on its own list). Savings and
+ * recurring payments have a labelled button for what they hold, and a second
+ * plus next to it would leave people guessing which one adds what.
+ */
+const ADD_ROUTES = ['/home', '/expenses', '/income', '/analytics'];
+
 interface ChatHeaderProps {
   onBell?: () => void;
 }
@@ -28,16 +36,29 @@ export function ChatHeader({ onBell }: ChatHeaderProps) {
   const C = useChatTokens();
   const t = useT();
   const pathname = usePathname();
+  const router = useRouter();
+  const income = pathname === '/income';
   const unread = useAppSelector((s) => s.notifications.items.filter((n) => !n.read).length);
   const pageTitleKey = MOBILE_PAGE_TITLES.find(([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`))?.[1] ?? 'nav.overview';
 
   return (
     <div
-      className="sticky top-0 z-10 flex items-center gap-2.5 border-b px-3 pb-2.5 pt-2.5"
+      className="sticky top-0 z-10 flex items-center gap-1 border-b px-3 pb-2 pt-2"
       style={{ background: C.bg, borderColor: C.hairline }}
     >
-      {/* These live inside Settings on a phone; the tab bar has no way back there */}
-      {(pathname === '/categories' || pathname === '/account/history') && (
+      {/* Opened from several screens, and the tab bar leads to none of these two */}
+      {(pathname === '/budget' || pathname === '/categories') && (
+        <button
+          type="button"
+          onClick={() => (canGoBack() ? router.back() : router.replace(pathname === '/budget' ? '/home' : '/account'))}
+          className="fb-touch-target -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+          style={{ color: C.fg }}
+          aria-label={t('nav.back')}
+        >
+          <ChevronLeft size={22} strokeWidth={2} />
+        </button>
+      )}
+      {pathname === '/account/history' && (
         <Link
           href="/account"
           className="fb-touch-target -ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
@@ -51,11 +72,25 @@ export function ChatHeader({ onBell }: ChatHeaderProps) {
       <div className="flex-1 min-w-0">
         {/* One line, no engineering status text — iOS nav bars carry a title,
             not a running commentary on where the parser executes */}
-        <p className="m-0 text-[17px] font-extrabold leading-tight" style={{ letterSpacing: -0.25, color: C.fg }}>
-          {t(pageTitleKey)}
-        </p>
+        {pathname === '/home' ? <Brand className="text-[16px] min-[360px]:text-[19px]" /> : (
+          <p className="m-0 text-[17px] font-extrabold leading-tight" style={{ letterSpacing: -0.25, color: C.fg }}>
+            {t(pageTitleKey)}
+          </p>
+        )}
       </div>
 
+      {/* First of the three, so the other two keep their place where there is no plus */}
+      {ADD_ROUTES.includes(pathname) && (
+        <Link
+          href={income ? '/income/new' : '/expenses/new'}
+          className="flex h-11 w-11 shrink-0 items-center justify-center active:opacity-70"
+          aria-label={t(income ? 'income.add' : 'topbar.addTransaction')}
+        >
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground">
+            <Plus size={20} strokeWidth={2.6} aria-hidden />
+          </span>
+        </Link>
+      )}
       <button
         onClick={onBell}
         className="fb-touch-target relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors"

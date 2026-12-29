@@ -46,17 +46,12 @@
     "recurring": "Recurring",
     "settings": "Settings",
     "budget": "Budget",
-    "plan": "Plan",
     "more": "More",
     "mobileNavigation": "Primary navigation",
     "reports": "Reports",
     "backToSettings": "Back to settings",
-    "budgetHint": "for the month",
-    "savingsHint": "save for a goal",
-    "savingsCount": "goals: {n}",
-    "recurringHint": "bills, subscriptions",
-    "recurringCount": "active: {n}",
-    "home": "Home"
+    "home": "Home",
+    "back": "Back"
   },
   "sidebar": {
     "budget": "Budget",
@@ -87,7 +82,7 @@
     "spentIn": "Spent in {month}",
     "leftToday": "Left for today",
     "overToday": "Over budget today",
-    "setBudget": "Tap to set a budget",
+    "setBudget": "Set a budget",
     "allTransactions": "All transactions",
     "more": "{n} more",
     "dismiss": "Don’t record",
@@ -247,7 +242,8 @@
     "viewFamily": "Family",
     "familyEmpty": "No family expenses this month",
     "you": "You",
-    "linkedEditError": "To change the amount or date of a savings contribution or recurring payment, delete the entry and add it again from its goal or payment."
+    "linkedEditError": "To change the amount or date of a savings contribution or recurring payment, delete the entry and add it again from its goal or payment.",
+    "budgetOver": "over by"
   },
   "stats": {
     "income": "Income",
@@ -265,7 +261,9 @@
     "restCategories": "Everything else",
     "twelveMonths": "12 Months",
     "ofLimit": "of the {limit} limit",
-    "overLimit": "Over the {limit} limit by {amount}"
+    "overLimit": "Over the {limit} limit by {amount}",
+    "moreCategories": "More categories: {n}",
+    "collapse": "Show less"
   },
   "analytics": {
     "trend": "Trend by month",
@@ -399,7 +397,8 @@
       "deleted": "All entries deleted.",
       "failed": "Couldn’t delete everything. Try again — repeating is safe.",
       "chatCleared": "Chat cleared."
-    }
+    },
+    "budgetRow": "Budget and limits"
   },
   "recurring": {
     "title": "Recurring Payments",
@@ -1022,7 +1021,7 @@
     "currencyHint": "Can be changed later in settings",
     "continue": "Continue →",
     "allSet": "All set!",
-    "allSetHint": "Tap + at the bottom to add your first expense.",
+    "allSetHint": "Tap + to add your first expense.",
     "quickStart": "Quick start",
     "step1": "1. Add an expense via +",
     "step2": "2. See where the money goes in Reports",

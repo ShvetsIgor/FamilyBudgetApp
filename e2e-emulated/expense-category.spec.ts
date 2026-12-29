@@ -6,7 +6,7 @@ test('a new expense starts in the category used most this month, and the picker 
   await login(page, JUDY.email);
   const category = page.getByRole('button', { name: /Tap to/ });
 
-  await page.getByRole('button', { name: 'New Expense', exact: true }).click();
+  await page.getByRole('link', { name: 'New Expense', exact: true }).click();
   await expect(category).toContainText('Coffee');
 
   // Opened directly: nothing but the form itself loads the month

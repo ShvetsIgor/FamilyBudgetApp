@@ -1,16 +1,19 @@
 'use client';
 
-import { House, ReceiptText, WalletCards, BarChart2 } from 'lucide-react';
+import { House, ReceiptText, PiggyBank, Repeat2, BarChart2 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useT } from '@/shared/hooks/useT';
 import { useOpenQuestionCount } from '@/features/home/hooks/useOpenQuestionCount';
+import { useAppSelector } from '@/store/store';
+import { recurringStatus } from '@/features/recurring/utils/status';
 import { cn } from '@/shared/utils/cn';
-import { PLAN_ROUTES, TRANSACTION_ROUTES, inRoutes } from './SectionTabs';
+import { TRANSACTION_ROUTES, inRoutes } from './SectionTabs';
 
 /**
- * iOS-style tab bar: four equal, flat places. Adding is not a place: it lives
- * on Home (the line to type in) and on the lists (`AddFab`).
+ * iOS-style tab bar: five equal, flat places, each one screen. Neither adding
+ * nor the budget is a place: the plus is in the header (`ChatHeader`), and the
+ * budget, set once, opens from the totals it belongs to and from Settings.
  * Translucent surface + hairline top border, 44pt targets, safe-area inset.
  */
 export function MobileBottomNav() {
@@ -19,19 +22,21 @@ export function MobileBottomNav() {
 
   const isAdding = pathname === '/expenses/new' || pathname === '/income/new';
   const isTransactions = inRoutes(pathname, TRANSACTION_ROUTES) && !isAdding;
-  const isPlan = inRoutes(pathname, PLAN_ROUTES);
   const waiting = useOpenQuestionCount() > 0 && pathname !== '/home';
+  const recurring = useAppSelector((s) => s.recurring.list);
+  const toPay = recurring.filter((item) => item.isActive && ['overdue', 'due'].includes(recurringStatus(item).tone)).length;
 
   const items = [
     { key: 'home', icon: House, label: t('nav.home'), href: '/home', active: pathname === '/home' },
     { key: 'expenses', icon: ReceiptText, label: t('nav.transactions'), href: '/expenses', active: isTransactions },
-    { key: 'plan', icon: WalletCards, label: t('nav.plan'), href: '/budget', active: isPlan },
+    { key: 'savings', icon: PiggyBank, label: t('nav.savings'), href: '/savings', active: inRoutes(pathname, ['/savings']) },
+    { key: 'recurring', icon: Repeat2, label: t('nav.recurring'), href: '/recurring', active: inRoutes(pathname, ['/recurring']) },
     { key: 'reports', icon: BarChart2, label: t('nav.reports'), href: '/analytics', active: inRoutes(pathname, ['/analytics']) },
   ];
 
   const itemClass = (active: boolean) => cn(
-    'flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-xl pb-1 pt-1.5',
-    'text-[10px] font-semibold leading-none tracking-[-0.01em] transition-colors duration-150',
+    'flex min-w-0 flex-1 flex-col items-center justify-center gap-px rounded-xl pb-0.5 pt-1.5',
+    'text-[10px] font-semibold leading-[1.35] tracking-[-0.01em] transition-colors duration-150',
     'active:opacity-60',
     active ? 'text-primary' : 'text-muted-foreground',
   );
@@ -39,7 +44,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label={t('nav.mobileNavigation')}
-      className="relative z-40 flex shrink-0 items-stretch gap-0.5 px-1 backdrop-blur-xl"
+      className="relative z-40 flex shrink-0 items-stretch px-0.5 backdrop-blur-xl"
       style={{
         background: 'hsl(var(--background) / 0.88)',
         borderTop: '0.5px solid hsl(var(--border))',
@@ -55,8 +60,14 @@ export function MobileBottomNav() {
               <span role="img" aria-label={t('home.questionWaiting')}
                 className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-background bg-destructive" />
             )}
+            {key === 'recurring' && toPay > 0 && (
+              <span role="img" aria-label={t('recurring.toPay', { n: toPay })}
+                className="absolute -right-2.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-black leading-none text-destructive-foreground">
+                {toPay > 9 ? '9+' : toPay}
+              </span>
+            )}
           </span>
-          <span className="truncate">{label}</span>
+          <span className="max-w-full truncate">{label}</span>
         </Link>
       ))}
     </nav>

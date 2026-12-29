@@ -4,10 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useT } from '@/shared/hooks/useT';
 import { cn } from '@/shared/utils/cn';
-import { PlanTabs } from './PlanTabs';
 
-/** Routes grouped under the bottom nav's «Plan» tab. */
-export const PLAN_ROUTES = ['/budget', '/savings', '/recurring'] as const;
 /** Routes grouped under the bottom nav's «Transactions» tab. */
 export const TRANSACTION_ROUTES = ['/expenses', '/income'] as const;
 
@@ -38,7 +35,6 @@ export function SectionTabs() {
   const pathname = usePathname();
   const t = useT();
   const group = groupFor(pathname);
-  if (inRoutes(pathname, PLAN_ROUTES)) return <PlanTabs />;
   if (!group) return null;
 
   return (

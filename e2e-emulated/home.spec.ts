@@ -20,7 +20,7 @@ test('Home shows what was recorded, asks above the line, and other tabs say a qu
   await login(page, KIM.email);
   await expect(page.getByTestId('home-recent').getByRole('link', { name: /Corner shop/ })).toBeVisible();
   await expect(page.getByTestId('home-budget')).toContainText(/₪\s40/); // no budget yet: what was spent
-  await expect(page.getByTestId('home-budget')).toContainText('Tap to set a budget');
+  await expect(page.getByTestId('home-budget')).toContainText('Set a budget');
 
   const line = page.getByPlaceholder('Add expense…');
   await line.fill('taxi 33');
@@ -28,7 +28,7 @@ test('Home shows what was recorded, asks above the line, and other tabs say a qu
   await expect(questionFor(page, '33')).toContainText('Taxi');
 
   // Not answered: it survives leaving, and the tab bar says so
-  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Savings' }).click();
   await expect(page.getByRole('img', { name: 'A question is waiting' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: /Home/ }).click();
   await questionFor(page, '33').getByRole('button', { name: 'Food', exact: true }).click();

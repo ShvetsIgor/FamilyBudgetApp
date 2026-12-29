@@ -16,6 +16,11 @@ export function remainingDaysInMonth(now: Date): number {
   return daysInMonth - now.getDate() + 1;
 }
 
+/** Whether there is a budget at all: an allowance of 0 may also mean one that is used up. */
+export function hasBudget({ mode, dailyLimit, monthlyLimit, monthIncome }: Omit<DailyBudgetInput, 'monthSpent' | 'now'>): boolean {
+  return (mode === 'daily' ? dailyLimit : mode === 'monthly' ? monthlyLimit : monthIncome) > 0;
+}
+
 /**
  * What may be spent per day under the selected budget mode. The chat header
  * and the morning card both show it, so both must read it from here.

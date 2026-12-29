@@ -31,7 +31,7 @@ export function markMorningGreetingSent(): void {
 /** Pure so the arithmetic can be pinned without a store or a clock. */
 export function buildMorningCard(ctx: DigestContext, now: Date): MorningCardData {
   const bt = makeT(ctx.language);
-  const { currency, categoriesById, language, dailyBudget, todayFree } = ctx;
+  const { currency, categoriesById, language, hasBudget, todayFree } = ctx;
 
   const symMap: Record<string, string> = { ILS: '₪', USD: '$', CAD: 'CA$', RUB: '₽' };
   const sym = symMap[currency] ?? currency;
@@ -59,21 +59,25 @@ export function buildMorningCard(ctx: DigestContext, now: Date): MorningCardData
     yesterdayCatNames: topCatNames,
     todayFree,
     currency: sym,
-    hasBudget: dailyBudget > 0,
+    hasBudget,
   };
 }
 
+/** Says only what there is to say: without a budget nothing is «free today», and an empty day sends nothing. */
 export async function sendMorningGreeting(ctx: DigestContext, now: Date = new Date()): Promise<void> {
   const bt = makeT(ctx.language);
   const cardData = buildMorningCard(ctx, now);
-  const { yesterdayAmount, todayFree, currency: sym } = cardData;
+  const { yesterdayAmount, todayFree, hasBudget, currency: sym } = cardData;
+  const text = [
+    yesterdayAmount > 0 && bt('chat.bot.morningYesterday', { sym, amount: yesterdayAmount.toLocaleString() }),
+    hasBudget && bt('chat.bot.morningFree', { sym, free: todayFree.toLocaleString() }),
+  ].filter(Boolean).join(' ');
+  if (!text) return;
 
   store.dispatch(addNotification({
     kind: 'morning',
     title: bt('chat.bot.morningTitle'),
-    text: yesterdayAmount > 0
-      ? bt('chat.bot.morningYesterday', { sym, amount: yesterdayAmount.toLocaleString(), free: todayFree.toLocaleString() })
-      : bt('chat.bot.morningFree', { sym, free: todayFree.toLocaleString() }),
+    text,
     data: cardData,
     createdAt: new Date().toISOString(),
   }));

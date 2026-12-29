@@ -45,4 +45,6 @@ export const RITA = { email: 'rita@e2e.test', name: 'Rita' };
 export const SARA = { email: 'sara@e2e.test', name: 'Sara' };
 /** Purchases of three months ago with their chat cards: a renamed category must be renamed there too. */
 export const TARA = { email: 'tara@e2e.test', name: 'Tara' };
+/** 320 chat messages, more than the history opens with. */
+export const UMA = { email: 'uma@e2e.test', name: 'Uma' };
 export const LEO_DECEMBER = new Date(new Date().getFullYear(), 11, 30, 12);

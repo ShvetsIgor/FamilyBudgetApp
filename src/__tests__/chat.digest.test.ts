@@ -50,7 +50,7 @@ function ctxWith(expenses: SerializableExpense[], limits: Record<string, number>
     categoriesById: new Map(categories.map((c) => [c.id, c])),
     foldersById: new Map(), topCategoryIds: [], incomeCategoriesById: new Map(), topIncomeCategoryIds: [],
     todaySpent: 0, suggestionMemory: {} as DigestContext['suggestionMemory'],
-    allExpenses: expenses, budgetLimits: limits, dailyBudget: 0, todayFree: 0, weekStart: 'monday',
+    allExpenses: expenses, budgetLimits: limits, dailyBudget: 0, todayFree: 0, hasBudget: false, weekStart: 'monday',
   };
 }
 
@@ -154,6 +154,8 @@ describe('buildMorningCard', () => {
 
 describe('sendDueDigests', () => {
   const user = { id: 'u1', name: 'A', email: 'a@x.com', currency: 'ILS', language: 'en', theme: 'mist', accountType: 'personal' };
+  /** Spent yesterday, so the morning has something to say */
+  const oct = [expense('oct', 120, new Date(2026, 9, 31, 12).toISOString())];
   const notifications = () => store.getState().notifications.items;
 
   beforeEach(() => {
@@ -163,13 +165,14 @@ describe('sendDueDigests', () => {
     fetchMonthExpenses.mockReset();
     store.dispatch(setUser(user as never));
     store.dispatch(setExpenses([]));
+    store.dispatch(setBudgetMonthlyLimit(0));
     store.dispatch(hydrateNotifications('u1'));
     store.dispatch(setCategories({ type: 'expense', categories: [cat('groceries', 'Groceries')] }));
   });
   afterEach(() => vi.useRealTimers());
 
   it('reports yesterday and the week from the month it had to load', async () => {
-    fetchMonthExpenses.mockResolvedValue([expense('oct', 120, new Date(2026, 9, 31, 12).toISOString())]);
+    fetchMonthExpenses.mockResolvedValue(oct);
     await sendDueDigests('u1', NOV_1);
     expect(fetchMonthExpenses.mock.calls.map((c) => c[1])).toEqual(['2026-10']);
     const byKind = Object.fromEntries(notifications().map((n) => [n.kind, n.data as Record<string, number>]));
@@ -177,8 +180,26 @@ describe('sendDueDigests', () => {
     expect(byKind.weekly.totalSpent).toBe(120);
   });
 
+  it('says «free today» only with a budget, a used up one included', async () => {
+    const morning = async (limit: number, spent: number) => {
+      localStorage.clear();
+      store.dispatch(hydrateNotifications('u1'));
+      store.dispatch(setBudgetMode('monthly'));
+      store.dispatch(setBudgetMonthlyLimit(limit));
+      fetchMonthExpenses.mockResolvedValue(spent ? [expense('oct', spent, new Date(2026, 9, 31, 12).toISOString())] : []);
+      store.dispatch(setExpenses(limit === 100 ? [expense('nov', 500, NOV_1.toISOString())] : []));
+      await sendDueDigests('u1', NOV_1);
+      return notifications().find((n) => n.kind === 'morning')?.text.replace(/\s/g, ' ');
+    };
+    expect(await morning(0, 0)).toBeUndefined();
+    expect(await morning(0, 120)).toBe('Spent ₪ 120 yesterday.');
+    expect(await morning(3000, 0)).toBe('Free today: ₪ 100.');
+    expect(await morning(3000, 120)).toBe('Spent ₪ 120 yesterday. Free today: ₪ 100.');
+    expect(await morning(100, 0)).toBe('Free today: ₪ 0.');
+  });
+
   it('follows the week start chosen in Settings', async () => {
-    fetchMonthExpenses.mockResolvedValue([]);
+    fetchMonthExpenses.mockResolvedValue(oct);
     store.dispatch(setWeekStart('sunday'));
     await sendDueDigests('u1', NOV_1); // Sunday: the first day of this week
     expect(notifications().map((n) => n.kind)).toEqual(['morning']);
@@ -190,7 +211,7 @@ describe('sendDueDigests', () => {
     await expect(sendDueDigests('u1', NOV_1)).rejects.toThrow('offline');
     expect(notifications()).toHaveLength(0);
 
-    fetchMonthExpenses.mockResolvedValue([]);
+    fetchMonthExpenses.mockResolvedValue(oct);
     await sendDueDigests('u1', NOV_1);
     expect(notifications().map((n) => n.kind).sort()).toEqual(['morning', 'weekly']);
   });
@@ -206,7 +227,7 @@ describe('sendDueDigests', () => {
   });
 
   it('sends each digest once a day', async () => {
-    fetchMonthExpenses.mockResolvedValue([]);
+    fetchMonthExpenses.mockResolvedValue(oct);
     await sendDueDigests('u1', NOV_1);
     fetchMonthExpenses.mockClear();
     await sendDueDigests('u1', NOV_1);

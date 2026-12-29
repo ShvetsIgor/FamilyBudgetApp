@@ -1,17 +1,18 @@
 /** Without a connection a chat write must not hold the screen: Firestore settles it only later. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ write: vi.fn(), set: vi.fn(), update: vi.fn() }));
+const m = vi.hoisted(() => ({ listen: vi.fn(), write: vi.fn(), set: vi.fn(), update: vi.fn() }));
 vi.mock('@/shared/lib/firebase', () => ({ getDb: () => ({}) }));
 vi.mock('firebase/firestore', () => {
   class Timestamp { toDate() { return new Date(); } static fromDate() { return new Timestamp(); } }
   return {
     Timestamp, collection: () => 'items', doc: (_col: unknown, id = 'new') => ({ id }), serverTimestamp: () => 'now',
+    onSnapshot: m.listen, query: () => 'query', orderBy: () => 'order', limit: () => 'limit',
     setDoc: m.write, updateDoc: m.write, deleteDoc: m.write,
     writeBatch: () => ({ set: m.set, update: m.update, commit: m.write }),
   };
 });
-import { addListItems, addMessage, updateMessage } from '@/features/chat/services/messagesService';
+import { addListItems, addMessage, subscribeHistory, updateMessage } from '@/features/chat/services/messagesService';
 import { cardsUnderTheirItems } from '@/features/chat/services/listOrder';
 import type { SerializableChatMessage } from '@/shared/types/message';
 
@@ -48,6 +49,18 @@ describe('chat writes', () => {
     expect(items[0].parsed?.date).toBe('2026-12-26');
     expect(m.write).toHaveBeenCalledTimes(1);
   });
+});
+
+it('a Firestore cut off from its storage is reported, not thrown into the screen', async () => {
+  const down = () => { throw new Error('INTERNAL ASSERTION FAILED: Unexpected state'); };
+  const onError = vi.fn();
+  m.listen.mockImplementationOnce(down);
+  const stop = subscribeHistory('u', 300, vi.fn(), onError);
+  await Promise.resolve();
+  expect(onError).toHaveBeenCalledTimes(1);
+  expect(stop).not.toThrow();
+  m.listen.mockReturnValueOnce(down);
+  expect(subscribeHistory('u', 300, vi.fn(), onError)).not.toThrow();
 });
 
 it('a conversation shows each card under its purchase', () => {

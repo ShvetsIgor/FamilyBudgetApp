@@ -14,9 +14,11 @@ import {
   serverTimestamp,
   Timestamp,
   writeBatch,
+  type QuerySnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { getDb } from '@/shared/lib/firebase';
+import { noteFirestoreDown } from '@/shared/utils/firestoreHealth';
 import { acknowledged, withLimit } from '@/shared/utils/connection';
 import type { SerializableChatMessage, ParseResult, BotCard, MessageStatus, ChatSaveAttempt } from '@/shared/types/message';
 
@@ -66,20 +68,40 @@ export interface AddMessageInput {
   replyTo?: string;
 }
 
+// desc + limit gives the NEWEST N messages; reversed for chronological display
+const newestQuery = (userId: string, count: number) => query(col(userId), orderBy('createdAt', 'desc'), fsLimit(count));
+
+function chronological(snap: QuerySnapshot): SerializableChatMessage[] {
+  return snap.docs.slice().reverse().map((d) => toSerializable(d.id, d.data()));
+}
+
 export function subscribeMessages(
   userId: string,
   msgLimit: number,
   callback: (messages: SerializableChatMessage[]) => void
 ): Unsubscribe {
-  // desc + limit gives the NEWEST N messages; reverse for chronological (asc) display
-  const q = query(col(userId), orderBy('createdAt', 'desc'), fsLimit(msgLimit));
-  return onSnapshot(q, (snap) => {
-    const msgs = snap.docs
-      .slice()
-      .reverse()
-      .map((d) => toSerializable(d.id, d.data() as Record<string, unknown>));
-    callback(msgs);
-  });
+  return onSnapshot(newestQuery(userId, msgLimit), (snap) => callback(chronological(snap)));
+}
+
+/**
+ * The same window for reading back. Says whether the server has answered:
+ * without a connection it holds only what this device has seen.
+ */
+export function subscribeHistory(
+  userId: string,
+  msgLimit: number,
+  callback: (answer: { messages: SerializableChatMessage[]; fromServer: boolean }) => void,
+  onError: (error: Error) => void,
+): Unsubscribe {
+  // A Firestore cut off from its storage throws from both calls instead of using `onError`
+  try {
+    const stop = onSnapshot(newestQuery(userId, msgLimit), { includeMetadataChanges: true },
+      (snap) => callback({ messages: chronological(snap), fromServer: !snap.metadata.fromCache }), onError);
+    return () => { try { stop(); } catch (error) { noteFirestoreDown(error); } };
+  } catch (error) {
+    queueMicrotask(() => onError(error as Error));
+    return () => {};
+  }
 }
 
 // Recursively strip undefined from plain objects (Firestore rejects undefined values)

@@ -11,7 +11,7 @@ import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/
 import { doc, setDoc, Timestamp } from 'firebase/firestore';
 import {
   E2E_PROJECT_ID, AUTH_EMULATOR, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT,
-  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY, KIM, LEO, MIA, NINA, OLGA, PAVEL, RITA, SARA, TARA, LEO_DECEMBER,
+  PASSWORD, ALICE, BOB, CAROL, DAVE, ERIN, FRANK, GRACE, HEIDI, IVY, JUDY, KIM, LEO, MIA, NINA, OLGA, PAVEL, RITA, SARA, TARA, UMA, LEO_DECEMBER,
 } from './constants';
 
 async function createAuthUser(email: string, password: string): Promise<string> {
@@ -74,6 +74,7 @@ export async function seedEmulators(): Promise<SeededUsers> {
   const ritaUid = await createAuthUser(RITA.email, PASSWORD);
   const saraUid = await createAuthUser(SARA.email, PASSWORD);
   const taraUid = await createAuthUser(TARA.email, PASSWORD);
+  const umaUid = await createAuthUser(UMA.email, PASSWORD);
 
   const testEnv: RulesTestEnvironment = await initializeTestEnvironment({
     projectId: E2E_PROJECT_ID,
@@ -373,6 +374,27 @@ export async function seedEmulators(): Promise<SeededUsers> {
       userId: heidiUid, senderId: 'bot', kind: 'bot', text: 'Saved', status: 'saved', expenseId: 'heidi-old', createdAt: Timestamp.now(),
       card: { kind: 'saved', data: { icon: 'box', color: '#8AA9D6', title: 'Food', catName: null, groupName: null,
         amount: 83, currency: '₪', expenseId: 'heidi-old', userMsgId: 'heidi-text' } },
+    });
+
+    // Uma: a long conversation, a message an hour
+    await setDoc(doc(db, 'users', umaUid), profile(umaUid, UMA.name, UMA.email));
+    await Promise.all(Array.from({ length: 320 }, (_, i) => setDoc(doc(db, 'messages', umaUid, 'items', `note-${i + 1}`), {
+      userId: umaUid, senderId: umaUid, kind: 'user', text: `note ${i + 1}`, status: 'saved',
+      createdAt: Timestamp.fromMillis(Date.now() - (320 - i) * 3_600_000),
+    })));
+
+    // …and the card of an old purchase among them, after note 40
+    await setDoc(doc(db, 'categories', umaUid, 'expense', 'cat-food'), {
+      userId: umaUid, name: 'Food', icon: 'box', color: '#8AA9D6', type: 'expense', order: 0, isPrivate: false,
+    });
+    const afterNote40 = Timestamp.fromMillis(Date.now() - 279.5 * 3_600_000);
+    await setDoc(doc(db, 'expenses', umaUid, 'items', 'uma-old'), {
+      userId: umaUid, amount: 64, currency: 'ILS', categoryId: 'cat-food', date: afterNote40, paymentMethod: 'card', tags: [],
+      privacy: 'regular', splits: [], isRecurring: false, createdAt: afterNote40, updatedAt: afterNote40,
+    });
+    await setDoc(doc(db, 'messages', umaUid, 'items', 'uma-card'), {
+      userId: umaUid, senderId: 'bot', kind: 'bot', text: 'Saved', status: 'saved', expenseId: 'uma-old', createdAt: afterNote40,
+      card: { kind: 'saved', data: { icon: 'box', color: '#8AA9D6', title: 'Food', catName: null, groupName: null, amount: 64, currency: '₪', expenseId: 'uma-old' } },
     });
 
     // Tara: a standard category and one of her own, used three months ago

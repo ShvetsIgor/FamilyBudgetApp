@@ -5,7 +5,7 @@ import { useAppSelector, useAppDispatch } from '@/store/store';
 import { setMessages, setChatStatus } from '@/features/chat/store/chatSlice';
 import { subscribeMessages } from '@/features/chat/services/messagesService';
 
-const MESSAGE_LIMIT = 100;
+export const MESSAGE_LIMIT = 100;
 
 export function useChatMessages() {
   const dispatch = useAppDispatch();
